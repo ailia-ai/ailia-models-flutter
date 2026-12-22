@@ -72,6 +72,8 @@ dependencies:
   wav:
   image:
   http: ^1.2.2
+  detect_proxy_setting: 0.0.6
+  proxy_setting_platform_interface: 0.0.3
   ffi:
   audioplayers:
   permission_handler:

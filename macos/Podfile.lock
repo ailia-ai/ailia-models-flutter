@@ -14,6 +14,8 @@ PODS:
   - ailia_voice (0.0.1):
     - FlutterMacOS
   - FlutterMacOS (1.0.0)
+  - proxy_setting_macos (0.0.6):
+    - FlutterMacOS
 
 DEPENDENCIES:
   - ailia (from `Flutter/ephemeral/.symlinks/plugins/ailia/macos`)
@@ -24,6 +26,7 @@ DEPENDENCIES:
   - ailia_tracker (from `Flutter/ephemeral/.symlinks/plugins/ailia_tracker/macos`)
   - ailia_voice (from `Flutter/ephemeral/.symlinks/plugins/ailia_voice/macos`)
   - FlutterMacOS (from `Flutter/ephemeral`)
+  - proxy_setting_macos (from `Flutter/ephemeral/.symlinks/plugins/proxy_setting_macos/macos`)
 
 EXTERNAL SOURCES:
   ailia:
@@ -42,6 +45,8 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral/.symlinks/plugins/ailia_voice/macos
   FlutterMacOS:
     :path: Flutter/ephemeral
+  proxy_setting_macos:
+    :path: Flutter/ephemeral/.symlinks/plugins/proxy_setting_macos/macos
 
 SPEC CHECKSUMS:
   ailia: 9836b7ce6ec432bfecb1ed5ec5a3d1cb4d648bad
@@ -52,6 +57,7 @@ SPEC CHECKSUMS:
   ailia_tracker: 6a8ff509676f91c3c5d88ef2a1a5c0d7aea1f260
   ailia_voice: 2ed4de5c9dee2b2be67c8877d8076fc4518268ac
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
+  proxy_setting_macos: 2085f0b6c91c2d672ea5b7659fbfc74b59f5cec9
 
 PODFILE CHECKSUM: 9ebaf0ce3d369aaa26a9ea0e159195ed94724cf3
 

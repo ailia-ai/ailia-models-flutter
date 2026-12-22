@@ -1,4 +1,3 @@
-import 'package:ailia/ailia_license.dart';
 import 'package:flutter/material.dart';
 
 import '../../backend_state.dart';
@@ -9,6 +8,7 @@ import '../../large_language_model/mtp.dart';
 import '../../large_language_model/tool_use_model.dart';
 import '../../large_language_model/tool_use_worker.dart';
 import '../../model_catalog.dart';
+import '../../utils/download_model.dart';
 import 'chat_bubble.dart';
 import 'demo_session.dart';
 import 'mtp_switch.dart';
@@ -67,13 +67,12 @@ class _ToolUseDemoPageState extends State<ToolUseDemoPage>
     }
     final files =
         ToolUseModel.modelFiles(backend, soc: availableWindowsQnnSoc());
-    await AiliaLicense.checkAndDownloadLicense();
+    await checkAndDownloadLicense();
     if (!mounted || _cancelled) return;
     final file = await _session.downloadFile(
         'https://storage.googleapis.com/ailia-models/${files[0]}/${files[1]}',
         files[1]);
     if (!mounted || _cancelled) return;
-    if (file == null) throw StateError('Model download failed');
     String? mtpPath;
     if (useMtp) {
       final assistant =
@@ -82,9 +81,6 @@ class _ToolUseDemoPageState extends State<ToolUseDemoPage>
           'https://storage.googleapis.com/ailia-models/${assistant[0]}/${assistant[1]}',
           assistant[1]);
       if (!mounted || _cancelled) return;
-      if (assistantFile == null) {
-        throw StateError('MTP model download failed');
-      }
       mtpPath = assistantFile.path;
     }
     _session.setStatus('Loading model...');

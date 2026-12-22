@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:ailia/ailia_license.dart';
 import 'package:ailia/ailia_model.dart' show AiliaDetectorObject;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +12,7 @@ import '../../image_classification/image_classification_sample.dart';
 import '../../image_segmentation/segment-anything-2/segment_image.dart';
 import '../../image_segmentation/segment-anything-3.1/segment_anything_3_1.dart';
 import '../../model_catalog.dart';
+import '../../utils/download_model.dart';
 import '../../object_detection/detic.dart';
 import '../../object_detection/yolox.dart';
 import '../../object_tracking/bytetrack.dart';
@@ -874,7 +874,7 @@ class _VisionDemoPageState extends State<VisionDemoPage>
       _clearRealtimeResults();
     });
     try {
-      await AiliaLicense.checkAndDownloadLicense();
+      await checkAndDownloadLicense();
       await _camera.startFrameStream();
       switch (widget.model.id) {
         case "yolox":

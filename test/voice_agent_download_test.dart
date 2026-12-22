@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ailia_models_flutter/utils/model_downloader.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_config.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_download.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,4 +116,88 @@ void main() {
     await downloader.download(url, file, (_, _) {});
     expect(file.readAsBytesSync(), [7]);
   });
+
+  test(
+    'a retry truncates the same .tmp and removes it after stream errors',
+    () async {
+      final file = File('${directory.path}/model.onnx');
+      final partial = File('${file.path}.tmp')..writeAsBytesSync([1, 2, 3]);
+      for (final fail in [true, false]) {
+        Stream<List<int>> response() async* {
+          yield [7];
+          if (fail) throw const SocketException('Connection reset');
+        }
+
+        final client = DownloadClient(
+          Future.value(http.StreamedResponse(response(), 200)),
+        );
+        final download = VoiceAgentDownloader(client: () => client).download(
+          url,
+          file,
+          (_, _) {
+            expect(partial.readAsBytesSync(), [7]);
+            expect(file.existsSync(), isFalse);
+          },
+        );
+        if (fail) {
+          await expectLater(download, throwsA(isA<SocketException>()));
+          expect(directory.listSync(), isEmpty);
+        } else {
+          await download;
+          expect(file.readAsBytesSync(), [7]);
+        }
+        expect(client.closed, isTrue);
+        expect(partial.existsSync(), isFalse);
+      }
+    },
+  );
+
+  test('Voice Agent and a demo share a single writer', () async {
+    final file = File('${directory.path}/model.onnx');
+    final stream = StreamController<List<int>>();
+    final client = DownloadClient(
+      Future.value(http.StreamedResponse(stream.stream, 200)),
+    );
+    final demo = ModelDownloader(client: () => client);
+    final voice = VoiceAgentDownloader(
+      client: () => throw StateError('second writer'),
+    );
+    final first = demo.download(url, file, (_, _) {});
+    final second = voice.download(url, file, (_, _) {});
+    stream.add([1, 2]);
+    await stream.close();
+    await Future.wait([first, second]);
+    expect(file.readAsBytesSync(), [1, 2]);
+    expect(directory.listSync().length, 1);
+  });
+
+  test(
+    'a waiting demo takes over after cancellation during HTTP headers',
+    () async {
+      final file = File('${directory.path}/model.onnx');
+      final started = Completer<void>();
+      final client = DownloadClient(Completer<http.StreamedResponse>().future);
+      final voice = VoiceAgentDownloader(
+        client: () {
+          started.complete();
+          return client;
+        },
+      );
+      final first = expectLater(
+        voice.download(url, file, (_, _) {}),
+        throwsA(isA<VoiceAgentCancelled>()),
+      );
+      await started.future;
+      final demo = ModelDownloader(
+        client: () => DownloadClient(
+          Future.value(http.StreamedResponse(Stream.value([8]), 200)),
+        ),
+      );
+      final second = demo.download(url, file, (_, _) {});
+      voice.cancel();
+      await Future.wait([first, second]).timeout(const Duration(seconds: 2));
+      expect(client.closed, isTrue);
+      expect(file.readAsBytesSync(), [8]);
+    },
+  );
 }
