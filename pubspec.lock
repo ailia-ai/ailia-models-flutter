@@ -24,19 +24,19 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: cd5f75ed09c3d3829215d164c24aaed6cb776e18
+      resolved-ref: "62b93c5693a0ce03b036a56f03ec00b5a9b0116d"
       url: "https://github.com/ailia-ai/ailia-llm-flutter.git"
     source: git
-    version: "1.5.3"
+    version: "1.6.0"
   ailia_speech:
     dependency: "direct main"
     description:
       path: "."
       ref: main
-      resolved-ref: "200b0b40eaf8a673db87f96ba0a7396828278f2d"
+      resolved-ref: "9a3824267c15c5db6a35af50c64299c4e9cefe50"
       url: "https://github.com/ailia-ai/ailia-speech-flutter.git"
     source: git
-    version: "1.6.1"
+    version: "1.7.0"
   ailia_tokenizer:
     dependency: "direct main"
     description:
@@ -60,10 +60,10 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: "065b4bbc1fa44c93908d0deec66fca32e9c4a079"
+      resolved-ref: "92d19f323aa2355c4fe16a17e22a0b64efd356ee"
       url: "https://github.com/ailia-ai/ailia-voice-flutter.git"
     source: git
-    version: "1.5.3"
+    version: "1.7.0"
   archive:
     dependency: transitive
     description:

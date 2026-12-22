@@ -140,11 +140,11 @@ class VoiceAgentController extends ChangeNotifier {
       _config.llmFiles(soc: availableWindowsQnnSoc()),
     );
     if (_config.needsVoice) {
-      await _download(
-        TextToSpeech().getModelList(
-          TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_DISTILL_BASE_JA,
-        ),
-      );
+      final soc = _config.voiceEnvId == speechQnnEnvId ? voiceQnnSoc! : null;
+      final type = soc == null
+          ? TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_DISTILL_BASE_JA
+          : TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_JA;
+      await _download(TextToSpeech().getModelList(type, soc: soc));
       final reference = Wav.read(
         (await rootBundle.load(
           'assets/reference_audio_girl.wav',
@@ -152,7 +152,9 @@ class VoiceAgentController extends ChangeNotifier {
       );
       _voiceArgs = {
         'root': await getModelPath(''),
-        'env': _config.voiceEnvId,
+        'env': speechEngineEnvId(_config.voiceEnvId),
+        'soc': soc,
+        'type': type,
         'rate': reference.samplesPerSecond,
         'channels': reference.channels.length,
         'reference': Float64List.fromList([

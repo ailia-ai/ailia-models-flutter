@@ -92,7 +92,10 @@ void main() {
       await tester.tap(find.text('応答の音声合成'));
       await tester.pumpAndSettle();
       DropdownButtonFormField<int> voice() =>
-          tester.widget(find.byKey(const ValueKey('音声合成バックエンド:0')));
+          tester.widget(find.byWidgetPredicate((widget) =>
+              widget is DropdownButtonFormField<int> &&
+              widget.key is ValueKey<String> &&
+              (widget.key as ValueKey<String>).value.startsWith('音声合成バックエンド:')));
       expect(voice().onChanged, isNull);
       await tester.ensureVisible(find.text('テスト：GPT-SoVITS合成音声'));
       await tester.tap(find.text('テスト：GPT-SoVITS合成音声'));

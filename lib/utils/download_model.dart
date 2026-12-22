@@ -1,4 +1,4 @@
-﻿// download model
+// download model
 
 import 'dart:async';
 import 'dart:io';
@@ -24,8 +24,16 @@ Future<Directory> getDocumentsDirectory(String subFolder) async {
 Future<String> getModelPath(String path) async {
   Directory tempDir = await getDocumentsDirectory("models");
   String tempPath = tempDir.path;
-  var filePath = '$tempPath/$path';
-  return filePath;
+  return '$tempPath/${modelCachePath(path)}';
+}
+
+String modelCachePath(String path) {
+  // Gemma 1.6 uses the same filenames as incompatible 1.5.1 packages.
+  if (path.startsWith('gemma4-') && path.endsWith('.qnn') &&
+      (path.contains('-fp16-') || path.contains('-int16-'))) {
+    path = 'gemma/qnn/v1.6.0/$path';
+  }
+  return path;
 }
 
 // Downloads in flight, keyed by destination path, so concurrent requests

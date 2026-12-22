@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('QNN model format switches between v1.5.1 and v1.5.0',
+  testWidgets('QNN model format switches between v1.6.0 and v1.5.0',
       (tester) async {
-    addTearDown(() => qnnModelFormat = QnnModelFormat.v151);
+    addTearDown(() => qnnModelFormat = QnnModelFormat.v160);
     final status = SdkStatus(
       readVersion: () => 'ailia-sdk-test',
       readLicense: () async => null,
@@ -18,7 +18,7 @@ void main() {
       MaterialApp(home: SettingsScreen(status: status)),
     );
     expect(find.text('Debug options'), findsOneWidget);
-    expect(qnnModelFormat, QnnModelFormat.v151);
+    expect(qnnModelFormat, QnnModelFormat.v160);
 
     await tester.tap(find.text('v1.5.0'));
     await tester.pump();
@@ -26,9 +26,9 @@ void main() {
     expect(qnnTextModelFiles('gemma4-e2b', 'sc8380xp')[1],
         'gemma4-e2b-sc8380xp.qnn');
 
-    await tester.tap(find.text('v1.5.1'));
+    await tester.tap(find.text('v1.6.0'));
     await tester.pump();
-    expect(qnnModelFormat, QnnModelFormat.v151);
+    expect(qnnModelFormat, QnnModelFormat.v160);
   });
 
   testWidgets('unavailable MTP switch is off and cannot be changed',

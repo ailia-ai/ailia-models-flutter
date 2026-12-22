@@ -8,9 +8,7 @@ import 'package:flutter/material.dart';
 import '../../large_language_model/qnn_model.dart';
 import '../../large_language_model/qnn_runtime.dart';
 import '../../license_error_dialog.dart';
-import '../../utils/qnn_device.dart';
 import '../../utils/qnn_env.dart';
-import '../../utils/qnn_support.dart';
 import '../../voice_agent/voice_agent_config.dart';
 import '../../voice_agent/voice_agent_controller.dart';
 import '../../voice_agent/voice_agent_camera.dart';
@@ -73,6 +71,7 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
       _speechEnv = speechQnnSoc(_speechModel) == null
           ? _voiceEnv
           : speechQnnEnvId;
+      if (voiceQnnSoc != null) _voiceEnv = speechQnnEnvId;
       _llmBackend = llmBackends.firstWhere(
         isLlmQnnBackend,
         orElse: () => llmBackends.firstWhere(
@@ -107,9 +106,10 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
     ..._environments.where((e) => !e.name.toUpperCase().contains('QNN')),
     if (speechQnnSoc(_speechModel) != null) speechQnnEnvironment,
   ];
-  List<AiliaEnvironment> get voiceEnvironments => _environments
-      .where((e) => isSdkQnnEnvironmentSelectable(e.name, qnnSocName))
-      .toList();
+  List<AiliaEnvironment> get voiceEnvironments => [
+    ..._environments.where((e) => !e.name.toUpperCase().contains('QNN')),
+    if (voiceQnnSoc != null) speechQnnEnvironment,
+  ];
 
   void _changed() {
     if (!mounted) return;
@@ -249,7 +249,8 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
               (v) {
                 _llmModel = v;
                 if (!llmBackends.contains(_llmBackend)) {
-                  _llmBackend = llmBackends.firstWhere(
+                  if (voiceQnnSoc != null) _voiceEnv = speechQnnEnvId;
+      _llmBackend = llmBackends.firstWhere(
                     (b) => b == 'CPU',
                     orElse: () => llmBackends.first,
                   );

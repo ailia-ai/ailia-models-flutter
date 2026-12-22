@@ -137,7 +137,7 @@ void main() {
         vlmFiles);
     if (soc == 'sc8380xp') {
       expect(LargeLanguageModel().getModelList('gemma4-e4b', backend),
-          ['gemma/qnn/v1.5.1', 'gemma4-e4b-sc8380xp-fp16-mtp.qnn']);
+          ['gemma/qnn/v1.6.0', 'gemma4-e4b-sc8380xp-fp16-mtp.qnn']);
     }
     // ignore: avoid_print
     print('HTP context binary: ${files[0]}/${files[1]}');

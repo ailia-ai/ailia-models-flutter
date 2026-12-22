@@ -14,6 +14,19 @@ import 'package:ailia/ailia_model.dart';
 
 import 'qnn_device.dart';
 
+const voiceQnnSocs = {'sc8380xp', 'qcs6490'};
+const voiceQnnFolder = 'gpt-sovits-v2-pro/qnn/v1.7.0';
+
+String? get voiceQnnSoc => Abi.current() == Abi.windowsArm64 &&
+    voiceQnnSocs.contains(qnnSocName) ? qnnSocName : null;
+
+String voiceQnnPath(String soc) {
+  if (!voiceQnnSocs.contains(soc)) {
+    throw UnsupportedError('No GPT-SoVITS V2 Pro QNN package for $soc');
+  }
+  return '$voiceQnnFolder/gpt_sovits_v2_pro_${soc}_int16.qnn';
+}
+
 /// ailia Speech 1.6.0 Whisper context binaries. Opening the .qnn as the
 /// model is enough to run it on QNN (HTP); the encoder and the decoder
 /// are packed into the same file.
