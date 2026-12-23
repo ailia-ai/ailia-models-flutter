@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:wav/wav.dart';
 
-import '../text_to_speech/qwen_stream.dart';
 import '../utils/pcm_output.dart';
 import 'voice_agent_config.dart';
 import 'voice_agent_text.dart';
@@ -29,35 +28,39 @@ class VoiceAgentAudio {
   final int channels;
 }
 
-/// Drain each SDK step before pushing more input. Flush short sentences too.
+/// The SDK owns sentence boundaries. Flush only once at end of input.
 Stream<VoiceAgentAudio> qwenAudio(
   VoiceAgentWorker worker,
-  String text, {
+  Stream<String> deltas, {
   required bool Function() stopped,
   void Function(String)? onDelta,
   Duration delay = Duration.zero,
 }) async* {
-  for (final sentence in utterances(text)) {
-    for (final delta in <String?>[...textDeltas(sentence), null]) {
+  Stream<VoiceAgentAudio> drain(Map<String, dynamic> args) async* {
+    while (!stopped()) {
+      final result = await worker.call('qwenCompute', args) as Map;
       if (stopped()) return;
-      if (delta != null) onDelta?.call(delta);
-      var args = <String, dynamic>{
-        if (delta == null) 'flush': true else 'delta': delta,
-      };
-      while (!stopped()) {
-        final result = await worker.call('qwenCompute', args) as Map;
-        if (stopped()) return;
-        args = {};
-        if ((result['pcm'] as List?)?.isNotEmpty == true) {
-          yield VoiceAgentAudio.fromMap(result);
-        }
-        if (result['more'] != true) break;
+      if ((result['pcm'] as List?)?.isNotEmpty == true) {
+        yield VoiceAgentAudio.fromMap(result);
       }
-      if (delta != null && delay > Duration.zero) {
-        await Future<void>.delayed(delay);
-      }
+      if (result['more'] != true) break;
+      args = {};
     }
   }
+
+  var sent = false;
+  await for (final delta in deltas) {
+    if (stopped()) return;
+    if (delta.isEmpty) continue;
+    if (sent && delay > Duration.zero) {
+      await Future<void>.delayed(delay);
+      if (stopped()) return;
+    }
+    onDelta?.call(delta);
+    sent = true;
+    yield* drain({'delta': delta});
+  }
+  if (sent && !stopped()) yield* drain({'flush': true});
 }
 
 class VoiceAgentPlayer {
@@ -189,6 +192,7 @@ class VoiceAgentSpeechQueue {
   final Future<void> Function() stopPlayback;
   final Future<void> Function()? finishPlayback;
   final _text = VoiceAgentSpeechText();
+  int _sentLength = 0;
   final _phrases = StreamController<String>();
   final _clips = StreamController<VoiceAgentAudio>();
   final _waiting = <Completer<void>>[];
@@ -201,6 +205,14 @@ class VoiceAgentSpeechQueue {
 
   void update(String text, {required bool complete}) {
     if (_stopped || _finished) return;
+    if (useQwen) {
+      // LLM events contain the cumulative safe preview, including punctuation.
+      if (text.length > _sentLength) {
+        _phrases.add(text.substring(_sentLength));
+        _sentLength = text.length;
+      }
+      return;
+    }
     for (final phrase in _text.update(text, complete: complete)) {
       _phrases.add(phrase);
     }
@@ -233,23 +245,23 @@ class VoiceAgentSpeechQueue {
     try {
       await open();
       listening = true;
+      if (useQwen) {
+        await for (final clip in qwenAudio(
+          worker,
+          _phrases.stream,
+          stopped: () => _stopped,
+        )) {
+          await _waitForSpace();
+          if (_stopped) break;
+          _queuedClips++;
+          _clips.add(clip);
+        }
+        return;
+      }
       await for (final phrase in _phrases.stream) {
         if (_stopped) break;
         await _waitForSpace();
         if (_stopped) break;
-        if (useQwen) {
-          await for (final clip in qwenAudio(
-            worker,
-            phrase,
-            stopped: () => _stopped,
-          )) {
-            await _waitForSpace();
-            if (_stopped) break;
-            _queuedClips++;
-            _clips.add(clip);
-          }
-          continue;
-        }
         final audio = await worker.call('synthesize', {'text': phrase});
         if (_stopped) break;
         _queuedClips++;

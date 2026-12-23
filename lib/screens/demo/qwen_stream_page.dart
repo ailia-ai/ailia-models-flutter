@@ -90,7 +90,7 @@ class _QwenState extends State<QwenStreamPage> {
       session.clearStatus();
       await for (final audio in qwenAudio(
         worker,
-        text,
+        Stream.fromIterable(textDeltas(text)),
         stopped: () => stopped,
         onDelta: (delta) {
           if (!mounted || stopped) return;

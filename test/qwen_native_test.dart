@@ -9,7 +9,7 @@ void main() {
   final dir = Platform.environment['AILIA_QWEN_DIR'];
   final package = Platform.environment['AILIA_QWEN_PACKAGE'];
   test(
-    'Qwen3-TTS emits PCM before the final input and drains the stream',
+    'Qwen3-TTS emits PCM before the final flush and drains the stream',
     () async {
       final worker = VoiceAgentWorker();
       await worker.start();
@@ -41,18 +41,21 @@ void main() {
         }
       }
 
-      int before = 0;
-      for (final sentence in utterances(
-        '今日は音声のストリーミングを試しています。次の文章を続けて読み上げます。',
-      )) {
-        before = samples;
-        for (final delta in textDeltas(sentence)) {
-          await drain({'delta': delta});
-        }
-        await drain({'flush': true});
+      // The SDK may buffer several short sentences before generating PCM.
+      const preview =
+          '今日は音声のストリーミングを試しています。次の文章を続けて読み上げます。'
+          '長い文章を少しずつ入力すると、最後の入力を待たずに音声の再生を開始できます。'
+          '例えば、移動中にニュースを聞いたり、観光案内を聞いたりできます。';
+      for (final delta in textDeltas(preview)) {
+        await drain({'delta': delta});
       }
+      final before = samples;
+      await drain({'delta': 'これで終わります。'});
+      await drain({'flush': true});
       await worker.call('qwenEnd');
-      print('PCM samples before the final input $before, total $samples');
+      printOnFailure(
+        'PCM samples before the final flush $before, total $samples',
+      );
       expect(before, greaterThan(0));
       expect(samples, greaterThan(before));
 
@@ -73,13 +76,13 @@ void main() {
         stopPlayback: () async {},
       );
       try {
-        queue.update('今日はいい天気です。次', complete: false);
+        queue.update(preview, complete: false);
         await played.future.timeout(const Duration(seconds: 45));
         final early = clips;
-        queue.update('今日はいい天気です。次の駅で降ります。', complete: true);
+        queue.update('$previewこれで終わります。', complete: true);
         await queue.finish();
         expect(clips, greaterThan(early));
-        print('Voice Agent Qwen3-TTS clips: $clips');
+        printOnFailure('Voice Agent Qwen3-TTS clips: $clips');
       } finally {
         await queue.close();
       }

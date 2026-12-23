@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ailia_models_flutter/model_catalog.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_audio.dart';
@@ -7,13 +8,16 @@ import 'package:ailia_models_flutter/text_to_speech/text_to_speech.dart';
 
 class ChunkWorker extends VoiceAgentWorker {
   final deltas = <String>[];
+  final first = Completer<void>();
   int flushes = 0;
   @override
   Future<dynamic> call(
     String method, [
     Map<String, dynamic> args = const {},
   ]) async {
+    if (method == 'qwenEnd') return null;
     expect(method, 'qwenCompute');
+    if (!first.isCompleted) first.complete();
     if (args['delta'] != null) deltas.add(args['delta']);
     final flush = args['flush'] == true;
     if (flush) flushes++;
@@ -37,15 +41,39 @@ void main() {
     const text = 'こんにちは。次の文章を読み上げます。';
     final clips = await qwenAudio(
       worker,
-      text,
+      Stream.fromIterable(textDeltas(text)),
       stopped: () => false,
       onDelta: sent.write,
     ).toList();
     expect(sent.toString(), text);
     expect(worker.deltas.join(), text);
-    expect(worker.flushes, 2);
-    expect(clips.expand((a) => a.pcm), hasLength(2000));
+    expect(worker.deltas, textDeltas(text).toList());
+    expect(worker.flushes, 1);
+    expect(clips.expand((a) => a.pcm), hasLength(1000));
   });
+  test(
+    'Qwen receives previews without waiting for punctuation and flushes once',
+    () async {
+      final worker = ChunkWorker();
+      final queue = VoiceAgentSpeechQueue(
+        worker: worker,
+        useQwen: true,
+        open: () async {},
+        play: (_) async {},
+        stopPlayback: () async {},
+      );
+      addTearDown(queue.close);
+      queue.update('最初', complete: false);
+      await worker.first.future.timeout(const Duration(seconds: 2));
+      expect(worker.deltas, ['最初']);
+      expect(worker.flushes, 0);
+      queue.update('最初、次。\n最後', complete: false);
+      queue.update('最初、次。\n最後', complete: true);
+      await queue.finish();
+      expect(worker.deltas, ['最初', '、次。\n最後']);
+      expect(worker.flushes, 1);
+    },
+  );
   test('preserves long text and grapheme clusters', () {
     final text = 'こんにちは世界👩‍💻。\n' * 500;
     expect(textDeltas(text).first, 'こんにちは世界👩‍💻');

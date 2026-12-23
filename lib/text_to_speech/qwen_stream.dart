@@ -29,22 +29,6 @@ List<String> qwenFiles(String? soc) {
   ];
 }
 
-// Short inputs can yield no audio until the SDK receives an utterance boundary.
-Iterable<String> utterances(String text) sync* {
-  final buffer = StringBuffer();
-  int count = 0;
-  for (final char in text.characters) {
-    buffer.write(char);
-    count++;
-    if (count >= 80 || '。！？!?\n'.contains(char)) {
-      if (buffer.toString().trim().isNotEmpty) yield buffer.toString();
-      buffer.clear();
-      count = 0;
-    }
-  }
-  if (buffer.toString().trim().isNotEmpty) yield buffer.toString();
-}
-
 Iterable<String> textDeltas(String text) sync* {
   final chars = text.characters;
   for (var rest = chars; rest.isNotEmpty; rest = rest.skip(8)) {
