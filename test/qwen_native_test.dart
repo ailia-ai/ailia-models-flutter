@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:async';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_audio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wav/wav.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_worker.dart';
 import 'package:ailia_models_flutter/text_to_speech/qwen_stream.dart';
 
@@ -15,8 +14,6 @@ void main() {
       final worker = VoiceAgentWorker();
       await worker.start();
       addTearDown(worker.close);
-      final cache = await Directory.systemTemp.createTemp('qwen-native-');
-      addTearDown(() => cache.delete(recursive: true));
       await worker.call('qwenStart', {
         'paths': [
           '$dir/qwen3_tts_encoder_0.6B.onnx',
@@ -28,17 +25,16 @@ void main() {
         'referenceWav': File(
           'assets/reference_audio_girl.wav',
         ).readAsBytesSync(),
-        'playbackDir': cache.path,
       });
       int samples = 0;
       Future<void> drain(Map<String, dynamic> args) async {
         while (true) {
           final result = await worker.call('qwenCompute', args);
-          if (result['file'] != null) {
-            final wav = await Wav.readFile(result['file']);
-            final count = wav.channels.first.length * wav.channels.length;
-            expect(result['pcm'], hasLength(count));
-            samples += count;
+          final pcm = result['pcm'] as List;
+          if (pcm.isNotEmpty) {
+            expect(result['rate'], greaterThan(0));
+            expect(pcm.length % (result['channels'] as int), 0);
+            samples += pcm.length;
           }
           if (result['more'] != true) break;
           args = {};
@@ -71,7 +67,6 @@ void main() {
         },
         play: (audio) async {
           expect(audio.pcm, isNotEmpty);
-          expect(File(audio.file!).existsSync(), isTrue);
           clips++;
           if (!played.isCompleted) played.complete();
         },

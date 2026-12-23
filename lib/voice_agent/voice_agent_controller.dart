@@ -150,7 +150,7 @@ class VoiceAgentController extends ChangeNotifier {
         'assets/reference_audio_girl.wav',
       );
       _voiceArgs = {
-        if (_config.useQwen) ...{'paths': paths, 'playbackDir': _cache!.path},
+        if (_config.useQwen) 'paths': paths,
         'root': await getModelPath(''),
         'env': speechEngineEnvId(_config.voiceEnvId),
         'soc': soc,
@@ -396,9 +396,15 @@ class VoiceAgentController extends ChangeNotifier {
   ) async {
     _check(turn);
     _state(playing);
-    await _player!.play(audio, _cache!, (pcm) {
+    void show(List<double> pcm) {
       if (turn == _turn && !_stopping) _waveform(pcm);
-    });
+    }
+
+    if (_config.useQwen) {
+      await _player!.stream(audio, show);
+    } else {
+      await _player!.play(audio, _cache!, show);
+    }
     _check(turn);
   }
 
@@ -505,6 +511,7 @@ class VoiceAgentController extends ChangeNotifier {
     },
     play: play,
     stopPlayback: _player!.stop,
+    finishPlayback: _config.useQwen ? _player!.finishStream : null,
   );
 
   Future<void> _respond(String utterance, int turn) async {
@@ -517,7 +524,7 @@ class VoiceAgentController extends ChangeNotifier {
     if (_config.speechOutput) {
       _speechQueue = _createQueue(turn, (audio) async {
         await _play(audio, turn, VoiceAgentState.speaking);
-        if (generating) _state(VoiceAgentState.thinking);
+        if (generating && !_config.useQwen) _state(VoiceAgentState.thinking);
       });
     }
     final String answer;

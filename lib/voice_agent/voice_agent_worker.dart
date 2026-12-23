@@ -11,7 +11,6 @@ import 'package:ailia_voice/ailia_voice.dart' as voice_api;
 import 'package:ailia_voice/ailia_voice_model.dart';
 import 'package:ffi/ffi.dart';
 import 'package:wav/wav.dart';
-import '../text_to_speech/qwen_clip_buffer.dart';
 
 import '../large_language_model/qnn_model.dart';
 import '../text_to_speech/text_to_speech.dart';
@@ -172,7 +171,6 @@ void _runVoiceAgentWorker(SendPort events) {
   VoiceAgentSpeechTurn? speechTurn;
   _VoiceLlm? llm;
   AiliaVoiceModel? voice;
-  QwenClipBuffer? clips;
   final conversation = VoiceAgentConversation();
   var cancelled = false;
   var closing = false;
@@ -336,18 +334,11 @@ void _runVoiceAgentWorker(SendPort events) {
         cancelled = false;
         check();
         if (voice != null) {
-          clips?.reset();
           voice!.streamingStart();
           return null;
         }
         final model = AiliaVoiceModel();
         try {
-          if (command['playbackDir'] case final String directory) {
-            clips = QwenClipBuffer(
-              directory,
-              waveformOnly: command['waveformOnly'] == true,
-            );
-          }
           final paths = (command['paths'] as List).cast<String>();
           final qnn = paths.length == 4;
           model.openQwen3TTSModel(
@@ -384,15 +375,6 @@ void _runVoiceAgentWorker(SendPort events) {
         if (command['flush'] == true) voice!.streamingFlush();
         final result = voice!.streamingCompute();
         final audio = result.audio;
-        if (clips != null) {
-          return clips!.append(
-            audio.pcm,
-            audio.sampleRate,
-            audio.nChannels,
-            more: result.more,
-            flush: command['flush'] == true,
-          );
-        }
         return {
           'more': result.more,
           'pcm': Float64List.fromList(audio.pcm),

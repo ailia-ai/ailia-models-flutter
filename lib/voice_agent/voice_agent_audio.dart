@@ -7,18 +7,13 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:wav/wav.dart';
 
 import '../text_to_speech/qwen_stream.dart';
+import '../utils/pcm_output.dart';
 import 'voice_agent_config.dart';
 import 'voice_agent_text.dart';
 import 'voice_agent_worker.dart';
 
 class VoiceAgentAudio {
-  VoiceAgentAudio(
-    this.pcm,
-    this.sampleRate,
-    this.channels, {
-    this.file,
-    this.peaks,
-  });
+  VoiceAgentAudio(this.pcm, this.sampleRate, this.channels);
   factory VoiceAgentAudio.fromMap(Map value) {
     final samples = value['pcm'] as List?;
     return VoiceAgentAudio(
@@ -27,12 +22,8 @@ class VoiceAgentAudio {
           : Float64List.fromList(samples?.cast<double>() ?? const []),
       value['rate'] as int,
       value['channels'] as int,
-      file: value['file'] as String?,
-      peaks: (value['peaks'] as List?)?.cast<double>(),
     );
   }
-  final String? file;
-  final List<double>? peaks;
   final Float64List pcm;
   final int sampleRate;
   final int channels;
@@ -57,8 +48,7 @@ Stream<VoiceAgentAudio> qwenAudio(
         final result = await worker.call('qwenCompute', args) as Map;
         if (stopped()) return;
         args = {};
-        if (result['file'] != null ||
-            (result['pcm'] as List?)?.isNotEmpty == true) {
+        if ((result['pcm'] as List?)?.isNotEmpty == true) {
           yield VoiceAgentAudio.fromMap(result);
         }
         if (result['more'] != true) break;
@@ -82,6 +72,45 @@ class VoiceAgentPlayer {
   DateTime? _stoppedAt;
   VoiceAgentAudio? lastTail;
   int _generation = 0;
+  PcmOutput? _output;
+
+  Future<void> stream(
+    VoiceAgentAudio audio,
+    void Function(List<double>) waveform,
+  ) async {
+    final output = _output ??= PcmOutput(
+      onPlayed: (pcm, rate, channels) {
+        waveform(pcm);
+      },
+    );
+    await output.add(audio.pcm, audio.sampleRate, audio.channels);
+    final n = audio.sampleRate * audio.channels * 400 ~/ 1000;
+    final previous = lastTail;
+    final keep =
+        previous != null &&
+            previous.channels == audio.channels &&
+            previous.sampleRate == audio.sampleRate
+        ? min(previous.pcm.length, max(0, n - audio.pcm.length))
+        : 0;
+    final tail = Float64List(keep + min(n, audio.pcm.length));
+    if (keep > 0) {
+      tail.setRange(0, keep, previous!.pcm, previous.pcm.length - keep);
+    }
+    tail.setRange(keep, tail.length, audio.pcm, max(0, audio.pcm.length - n));
+    lastTail = VoiceAgentAudio(tail, audio.sampleRate, audio.channels);
+  }
+
+  Future<void> finishStream() async {
+    final output = _output;
+    if (output == null) return;
+    try {
+      await output.finish();
+    } finally {
+      await output.close();
+      _stoppedAt = DateTime.now();
+      if (identical(_output, output)) _output = null;
+    }
+  }
 
   int get remainingSettleMs => max(
     0,
@@ -97,22 +126,19 @@ class VoiceAgentPlayer {
     void Function(List<double>) waveform,
   ) async {
     final generation = _generation;
-    final file = File(audio.file ?? '${cache.path}/playback.wav');
-    if (audio.file == null) {
-      final count = audio.pcm.length ~/ audio.channels;
-      final channels = List.generate(
-        audio.channels,
-        (channel) => Float64List.fromList([
-          for (var i = 0; i < count; i++)
-            audio.pcm[i * audio.channels + channel],
-        ]),
-      );
-      await Wav(
-        channels,
-        audio.sampleRate,
-        WavFormat.pcm16bit,
-      ).writeFile(file.path);
-    }
+    final file = File('${cache.path}/playback.wav');
+    final count = audio.pcm.length ~/ audio.channels;
+    final channels = List.generate(
+      audio.channels,
+      (channel) => Float64List.fromList([
+        for (var i = 0; i < count; i++) audio.pcm[i * audio.channels + channel],
+      ]),
+    );
+    await Wav(
+      channels,
+      audio.sampleRate,
+      WavFormat.pcm16bit,
+    ).writeFile(file.path);
     if (generation != _generation) throw const VoiceAgentCancelled();
     final done = Completer<void>();
     _playback = done;
@@ -162,6 +188,9 @@ class VoiceAgentPlayer {
 
   Future<void> stop() async {
     ++_generation;
+    final output = _output;
+    _output = null;
+    await output?.close();
     await _player.stop();
     _stoppedAt = DateTime.now();
     if (_playback != null && !_playback!.isCompleted) _playback!.complete();
@@ -183,6 +212,7 @@ class VoiceAgentSpeechQueue {
     required this.open,
     required this.play,
     required this.stopPlayback,
+    this.finishPlayback,
   }) {
     // Both tasks catch their own errors immediately, even while Gemma is busy.
     _producer = _produce();
@@ -193,6 +223,7 @@ class VoiceAgentSpeechQueue {
   final Future<void> Function() open;
   final Future<void> Function(VoiceAgentAudio) play;
   final Future<void> Function() stopPlayback;
+  final Future<void> Function()? finishPlayback;
   final _text = VoiceAgentSpeechText();
   final _phrases = StreamController<String>();
   final _clips = StreamController<VoiceAgentAudio>();
@@ -295,6 +326,7 @@ class VoiceAgentSpeechQueue {
     unawaited(_phrases.close());
     await Future.wait([_producer, _consumer]);
     if (_error != null) throw _error!;
+    if (!_stopped) await finishPlayback?.call();
     if (_stopped) throw const VoiceAgentCancelled();
   }
 
