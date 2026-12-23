@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:ailia/ailia_license.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' show basename;
 
@@ -87,7 +86,7 @@ class DemoSession extends ChangeNotifier {
     processing = true;
     notifyListeners();
     try {
-      await AiliaLicense.checkAndDownloadLicense();
+      await checkAndDownloadLicense();
       await body();
     } catch (e) {
       showError(e);
@@ -107,66 +106,48 @@ class DemoSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Downloads a single model file with progress display. Returns null
-  /// on failure without showing an error, so the caller can decide how
-  /// to report it.
-  Future<File?> downloadFile(String url, String filename) async {
+  /// Single-file callers handle download and inference errors together.
+  Future<File> downloadFile(String url, String filename) async {
     errorText = null;
-    setStatus("Downloading...");
-    final file = await downloadModel(url, filename, null,
-        (int downloaded, int total) => _reportDownload(downloaded, total, ''));
-    clearStatus();
-    await Future.delayed(const Duration(milliseconds: 100));
-    return file;
+    setStatus("Downloading $filename");
+    try {
+      return await downloadModel(url, filename,
+          onProgress: (downloaded, total) =>
+              _reportDownload(downloaded, total, filename));
+    } finally {
+      clearStatus();
+    }
   }
 
-  /// Downloads the given (remote folder, filename) model files with
-  /// progress display. Returns null (and shows an error) on failure.
   Future<List<File>?> downloadModelFiles(List<(String, String)> models) async {
-    errorText = null;
-    setStatus("Downloading...");
     final files = <File>[];
-    for (final (folder, filename) in models) {
-      final file = await downloadModel(
-          "https://storage.googleapis.com/ailia-models/$folder/$filename",
-          filename,
-          null,
-          (int downloaded, int total) =>
-              _reportDownload(downloaded, total, filename));
-      if (file == null) {
-        showError("Download failed: $filename");
-        return null;
+    try {
+      for (final (folder, filename) in models) {
+        files.add(await downloadFile(
+            "https://storage.googleapis.com/ailia-models/$folder/$filename",
+            filename));
       }
-      files.add(file);
+    } catch (error) {
+      showError(error);
+      return null;
     }
-    clearStatus();
-    await Future.delayed(const Duration(milliseconds: 100));
     return files;
   }
 
-  /// Downloads a (remote folder, local path) pair list as produced by
-  /// the model classes' getModelList(). Returns false (and shows an
-  /// error) when a download fails.
+  /// Model lists use remote folder / local path pairs. Subfolders in
+  /// the local path need not match the remote directory.
   Future<bool> downloadModelList(List<String> modelList) async {
-    for (int i = 0; i < modelList.length; i += 2) {
-      final localPath = modelList[i + 1];
-      final filename = basename(localPath);
-      final url =
-          "https://storage.googleapis.com/ailia-models/${modelList[i]}/$filename";
-      errorText = null;
-      setStatus("Downloading $localPath");
-      final file = await downloadModel(
-          url,
-          localPath,
-          null,
-          (int downloaded, int total) =>
-              _reportDownload(downloaded, total, localPath));
-      if (file == null) {
-        showError("Download failed: $localPath");
-        return false;
+    try {
+      for (int i = 0; i < modelList.length; i += 2) {
+        final localPath = modelList[i + 1];
+        await downloadFile(
+            "https://storage.googleapis.com/ailia-models/${modelList[i]}/${basename(localPath)}",
+            localPath);
       }
+    } catch (error) {
+      showError(error);
+      return false;
     }
-    clearStatus();
     return true;
   }
 }

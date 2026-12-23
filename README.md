@@ -24,6 +24,21 @@ flutter pub get
 flutter run
 ```
 
+### Downloading models through an HTTP proxy
+
+Model and license downloads use the system proxy for the destination URL on
+Windows, macOS, Android and iOS. If no proxy is detected, the app checks
+`HTTPS_PROXY`, then `HTTP_PROXY`. Use `NO_PROXY` to exclude hosts from the
+environment proxy. Lowercase variable names also work.
+
+For example, set `HTTPS_PROXY=http://proxy.example.com:8080` in the app's
+environment. The proxy must allow HTTPS tunnels (CONNECT) to
+`storage.googleapis.com:443` and, for license downloads, `axip-console.appspot.com:443`.
+
+Downloads use a single `<filename>.tmp` beside each model. Only a completed
+download replaces the temporary file with the cached model. Retrying starts
+from the beginning and reuses the same temporary path.
+
 ## Models
 
 ### Voice Agent
