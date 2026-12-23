@@ -13,10 +13,10 @@ Unsupported model/backend combinations disable MTP or fall back to CPU.
 
 Press **開始** and allow microphone access. Japanese speech passes through
 Silero VAD v6.2, Whisper, Gemma's structured tool API and response synthesis.
-About one second of silence ends a turn, or use **送信** to submit manually;
-recordings are limited to 30 seconds. The microphone pauses during processing
-and playback and resumes automatically, excluding 400 ms of playback settling
-audio. The black call screen shows a PCM-driven white orb and the latest input
+About one second of silence ends a turn, or use **送信** to submit manually.
+The microphone stays open throughout the session. Only audio captured during
+listening is sent to Whisper. The black call screen shows a PCM-driven white
+orb and the latest input
 and response. Its animation ports the Kotlin view's 12 PCM sections, asymmetric
 energy smoothing, 180 ms stale-audio decay, state-dependent integrated motion,
 48 outline points and closed Catmull-Rom curve, with solid white on black.

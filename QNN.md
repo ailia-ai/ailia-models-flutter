@@ -1,8 +1,14 @@
 # QNN Setup
 
 QNN (HTP) is available for ailia LLM (LLM, VLM, ALM and Tool Use),
-ailia Speech (Whisper Medium / Large V3 Turbo) and ailia Voice. The ailia SDK QNN backend
-for the other models is not included in this release.
+ailia Speech (Whisper Medium / Large V3 Turbo) and ailia Voice on supported SoCs.
+
+This branch also enables the ailia SDK QNN backend for selected models.
+The SDK selector and model-list badges are disabled on SoCs without
+HTP FP16 support (including QCS6490). The per-SoC policy follows
+[ailia-models-kotlin PR #33](https://github.com/ailia-ai/ailia-models-kotlin/pull/33)
+and QAIRT 2.47. Unknown SoCs retain the existing behavior. This FP16
+restriction does not apply to the separate LLM, Speech and Voice backends.
 
 ## Windows ARM64 Voice
 
@@ -14,10 +20,10 @@ or Qwen3-TTS Streaming for both replies and synthesized test queries.
 The Voice 1.7.0 plugin bundles ailia_voice_qnn.dll. Use the QAIRT setup below.
 
 In Qwen3-TTS Streaming, choose a preset or enter Japanese text. Press Run
-to start playback and Stop to cancel. The demo flushes each sentence or
-80-character segment to start playback promptly.
-The demo sends up to eight characters per step with a 100 ms pause after
-processing each step. Playback uses short sequential WAV clips.
+to start playback and Stop to cancel. The demo sends up to eight characters
+per step with a 100 ms pause between steps. The SDK handles sentence
+boundaries and the demo flushes once at the end of the input. Playback
+uses a PCM ring buffer.
 
 ## Windows ARM64 LLM
 
