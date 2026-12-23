@@ -44,6 +44,12 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     name: 'ailia_pcm',
     assetName: 'utils/pcm_output.dart',
     sources: ['native/pcm.c'],
+    // miniaudio uses AVAudioSession on iOS. CBuilder's language selects
+    // framework linking, but Clang still infers C from the .c extension.
+    language: os == OS.iOS ? Language.objectiveC : Language.c,
+    flags: [
+      if (os == OS.iOS) ...['-x', 'objective-c'],
+    ],
     includes: [dir.path],
     libraries: [
       if (os == OS.linux || os == OS.android) ...['m', 'dl'],
@@ -51,6 +57,7 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
       if (os == OS.android) 'log',
     ],
     frameworks: [
+      if (os == OS.iOS) ...['Foundation', 'AVFoundation'],
       if (os == OS.iOS || os == OS.macOS) ...[
         'CoreFoundation',
         'CoreAudio',
