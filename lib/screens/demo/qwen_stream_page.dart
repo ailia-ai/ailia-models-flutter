@@ -29,7 +29,7 @@ class _QwenState extends State<QwenStreamPage> {
   };
   final input = TextEditingController(text: presets.values.first);
   final waveform = WaveformController();
-  final sent = StringBuffer();
+  final transcript = TextEditingController();
   final transcriptScroll = ScrollController();
   PcmOutput? _output;
   bool stopped = false;
@@ -45,7 +45,8 @@ class _QwenState extends State<QwenStreamPage> {
     if (session.processing || text.trim().isEmpty) return;
     stopped = false;
     waveform.clear();
-    setState(sent.clear);
+    FocusScope.of(context).unfocus();
+    transcript.clear();
     session.run(() => run(text)).whenComplete(session.clearStatus);
   }
 
@@ -92,11 +93,10 @@ class _QwenState extends State<QwenStreamPage> {
         text,
         stopped: () => stopped,
         onDelta: (delta) {
-          sent.write(delta);
-          if (!mounted) return;
-          setState(() {});
+          if (!mounted || stopped) return;
+          transcript.text += delta;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && transcriptScroll.hasClients) {
+            if (mounted && session.processing && transcriptScroll.hasClients) {
               transcriptScroll.jumpTo(
                 transcriptScroll.position.maxScrollExtent,
               );
@@ -123,6 +123,7 @@ class _QwenState extends State<QwenStreamPage> {
   void dispose() {
     stop();
     transcriptScroll.dispose();
+    transcript.dispose();
     waveform.dispose();
     input.dispose();
     session.dispose();
@@ -143,45 +144,32 @@ class _QwenState extends State<QwenStreamPage> {
             final busy = session.processing;
             return Column(
               children: [
-                if (busy && sent.isNotEmpty)
-                  Container(
-                    width: double.infinity,
-                    constraints: const BoxConstraints(maxHeight: 140),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: SingleChildScrollView(
-                      controller: transcriptScroll,
-                      child: SelectableText(sent.toString()),
-                    ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final preset in presets.entries)
+                      ActionChip(
+                        label: Text(preset.key),
+                        onPressed: busy
+                            ? null
+                            : () => input.text = preset.value,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                // Keep the editable semantics node mounted across Run/Stop.
+                TextField(
+                  controller: busy ? transcript : input,
+                  scrollController: busy ? transcriptScroll : null,
+                  readOnly: busy,
+                  minLines: 2,
+                  maxLines: 5,
+                  decoration: InputDecoration(
+                    labelText: busy ? 'Sent text' : 'Text to speak',
+                    border: const OutlineInputBorder(),
                   ),
-                if (!busy) ...[
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      for (final preset in presets.entries)
-                        ActionChip(
-                          label: Text(preset.key),
-                          onPressed: () => input.text = preset.value,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: input,
-                    minLines: 2,
-                    maxLines: 5,
-                    decoration: const InputDecoration(
-                      labelText: 'Text to speak',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
+                ),
                 DemoRunButton(
                   session: session,
                   stopMode: busy,
