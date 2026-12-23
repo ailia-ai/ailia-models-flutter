@@ -9,7 +9,7 @@ import '../../large_language_model/qnn_model.dart';
 /// work can make free-form generation slower, so it starts off there.
 /// The v1.5.0 QNN format cannot use MTP at all.
 bool mtpDefaultFor(String llmBackend) =>
-    isLlmQnnBackend(llmBackend) && qnnModelFormat == QnnModelFormat.v151;
+    isLlmQnnBackend(llmBackend) && qnnModelFormat == QnnModelFormat.v160;
 
 /// Holds the page's MTP toggle, defaulting to on for the NPU (QNN) and
 /// off otherwise, and resetting to that default when the backend changes.
@@ -68,7 +68,7 @@ class MtpSwitch extends StatelessWidget {
       message: available
           ? 'Multi-Token Prediction: a draft model proposes '
               '$mtpDraftTokens tokens and the main model verifies them at once'
-          : 'MTP needs the v1.5.1 QNN model format (Settings)',
+          : 'MTP needs the v1.6.0 QNN model format (Settings)',
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

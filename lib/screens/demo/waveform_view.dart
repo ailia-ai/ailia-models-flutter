@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:wav/wav.dart';
 
+import '../../utils/audio_peaks.dart';
 import 'demo_session.dart';
 
 /// Scrolling peak-amplitude waveform shared by the microphone input
@@ -18,18 +19,8 @@ class WaveformController extends ChangeNotifier {
   bool _disposed = false;
 
   /// Peak amplitude per ~10ms block, the unit of the waveform display.
-  static List<double> peakBlocks(List<double> samples, int sampleRate) {
-    final blockSize = sampleRate ~/ 100;
-    final blocks = <double>[];
-    for (int i = 0; i + blockSize <= samples.length; i += blockSize) {
-      double peak = 0;
-      for (int j = i; j < i + blockSize; j++) {
-        peak = math.max(peak, samples[j].abs());
-      }
-      blocks.add(peak);
-    }
-    return blocks;
-  }
+  static List<double> peakBlocks(List<double> samples, int sampleRate) =>
+      audioPeaks(samples, sampleRate);
 
   /// Appends blocks, keeping the last [blockCount] entries.
   void push(List<double> newBlocks) {

@@ -29,6 +29,7 @@ const Map<String, String> _markerFiles = {
   'gpt-sovits-zh': 'jieba.dict.utf8',
   // Shared by the Normal / Distill Small / Distill Base variants.
   'gpt-sovits-v2pro-ja': 'gpt-sovits-v2-pro/sv.onnx',
+  'qwen3-tts': 'qwen3-tts-streaming/qwen3_tts_encoder_0.6B.onnx',
   'sdxl': 'sdxl/sdxl_unet_fp16.onnx',
   'gemma2': 'gemma-2-2b-it-Q4_K_M.gguf',
   'gemma4-e2b-tool-use': 'gemma-4-E2B-it-Q4_K_M.gguf',
@@ -93,14 +94,14 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     bool qnnBody(String type, String soc) =>
-        File('$base${qnnTextModelFiles(type, soc)[1]}').existsSync();
+        File('$base${modelCachePath(qnnTextModelFiles(type, soc)[1])}').existsSync();
     if (windowsQnnSocs.any((soc) => qnnBody('gemma4-e2b', soc))) {
       downloaded.add('gemma4-e2b');
       downloaded.add('gemma4-e2b-tool-use');
     }
     if (windowsQnnSocs.any((soc) =>
         qnnBody('gemma4-e2b', soc) &&
-        File('$base${qnnMmprojFiles(soc)[1]}').existsSync())) {
+        File('$base${modelCachePath(qnnMmprojFiles(soc)[1])}').existsSync())) {
       downloaded.add('gemma4-e2b-vlm');
       downloaded.add('gemma4-e2b-alm');
     }

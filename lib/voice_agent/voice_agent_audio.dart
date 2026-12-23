@@ -6,20 +6,61 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:wav/wav.dart';
 
+import '../utils/pcm_output.dart';
 import 'voice_agent_config.dart';
 import 'voice_agent_text.dart';
 import 'voice_agent_worker.dart';
 
 class VoiceAgentAudio {
   VoiceAgentAudio(this.pcm, this.sampleRate, this.channels);
-  factory VoiceAgentAudio.fromMap(Map value) => VoiceAgentAudio(
-    Float64List.fromList((value['pcm'] as List).cast<double>()),
-    value['rate'] as int,
-    value['channels'] as int,
-  );
+  factory VoiceAgentAudio.fromMap(Map value) {
+    final samples = value['pcm'] as List?;
+    return VoiceAgentAudio(
+      samples is Float64List
+          ? samples
+          : Float64List.fromList(samples?.cast<double>() ?? const []),
+      value['rate'] as int,
+      value['channels'] as int,
+    );
+  }
   final Float64List pcm;
   final int sampleRate;
   final int channels;
+}
+
+/// The SDK owns sentence boundaries. Flush only once at end of input.
+Stream<VoiceAgentAudio> qwenAudio(
+  VoiceAgentWorker worker,
+  Stream<String> deltas, {
+  required bool Function() stopped,
+  void Function(String)? onDelta,
+  Duration delay = Duration.zero,
+}) async* {
+  Stream<VoiceAgentAudio> drain(Map<String, dynamic> args) async* {
+    while (!stopped()) {
+      final result = await worker.call('qwenCompute', args) as Map;
+      if (stopped()) return;
+      if ((result['pcm'] as List?)?.isNotEmpty == true) {
+        yield VoiceAgentAudio.fromMap(result);
+      }
+      if (result['more'] != true) break;
+      args = {};
+    }
+  }
+
+  var sent = false;
+  await for (final delta in deltas) {
+    if (stopped()) return;
+    if (delta.isEmpty) continue;
+    if (sent && delay > Duration.zero) {
+      await Future<void>.delayed(delay);
+      if (stopped()) return;
+    }
+    onDelta?.call(delta);
+    sent = true;
+    yield* drain({'delta': delta});
+  }
+  if (sent && !stopped()) yield* drain({'flush': true});
 }
 
 class VoiceAgentPlayer {
@@ -31,17 +72,31 @@ class VoiceAgentPlayer {
   }
   final _player = AudioPlayer();
   Completer<void>? _playback;
-  DateTime? _stoppedAt;
-  VoiceAgentAudio? lastTail;
   int _generation = 0;
+  PcmOutput? _output;
 
-  int get remainingSettleMs => max(
-    0,
-    400 -
-        (_stoppedAt == null
-            ? 400
-            : DateTime.now().difference(_stoppedAt!).inMilliseconds),
-  );
+  Future<void> stream(
+    VoiceAgentAudio audio,
+    void Function(List<double>) waveform,
+  ) async {
+    final output = _output ??= PcmOutput(
+      onPlayed: (pcm, rate, channels) {
+        waveform(pcm);
+      },
+    );
+    await output.add(audio.pcm, audio.sampleRate, audio.channels);
+  }
+
+  Future<void> finishStream() async {
+    final output = _output;
+    if (output == null) return;
+    try {
+      await output.finish();
+    } finally {
+      await output.close();
+      if (identical(_output, output)) _output = null;
+    }
+  }
 
   Future<void> play(
     VoiceAgentAudio audio,
@@ -49,6 +104,7 @@ class VoiceAgentPlayer {
     void Function(List<double>) waveform,
   ) async {
     final generation = _generation;
+    final file = File('${cache.path}/playback.wav');
     final count = audio.pcm.length ~/ audio.channels;
     final channels = List.generate(
       audio.channels,
@@ -56,7 +112,6 @@ class VoiceAgentPlayer {
         for (var i = 0; i < count; i++) audio.pcm[i * audio.channels + channel],
       ]),
     );
-    final file = File('${cache.path}/playback.wav');
     await Wav(
       channels,
       audio.sampleRate,
@@ -90,17 +145,7 @@ class VoiceAgentPlayer {
         throw const VoiceAgentCancelled();
       }
       await done.future;
-      final tailLength = min(
-        audio.pcm.length,
-        audio.sampleRate * audio.channels * 400 ~/ 1000,
-      );
-      lastTail = VoiceAgentAudio(
-        Float64List.fromList(audio.pcm.sublist(audio.pcm.length - tailLength)),
-        audio.sampleRate,
-        audio.channels,
-      );
     } finally {
-      _stoppedAt = DateTime.now();
       _playback = null;
       await completion.cancel();
       await position.cancel();
@@ -111,8 +156,10 @@ class VoiceAgentPlayer {
 
   Future<void> stop() async {
     ++_generation;
+    final output = _output;
+    _output = null;
+    await output?.close();
     await _player.stop();
-    _stoppedAt = DateTime.now();
     if (_playback != null && !_playback!.isCompleted) _playback!.complete();
   }
 
@@ -128,19 +175,24 @@ class VoiceAgentPlayer {
 class VoiceAgentSpeechQueue {
   VoiceAgentSpeechQueue({
     required this.worker,
+    this.useQwen = false,
     required this.open,
     required this.play,
     required this.stopPlayback,
+    this.finishPlayback,
   }) {
     // Both tasks catch their own errors immediately, even while Gemma is busy.
     _producer = _produce();
     _consumer = _consume();
   }
   final VoiceAgentWorker worker;
+  final bool useQwen;
   final Future<void> Function() open;
   final Future<void> Function(VoiceAgentAudio) play;
   final Future<void> Function() stopPlayback;
+  final Future<void> Function()? finishPlayback;
   final _text = VoiceAgentSpeechText();
+  int _sentLength = 0;
   final _phrases = StreamController<String>();
   final _clips = StreamController<VoiceAgentAudio>();
   final _waiting = <Completer<void>>[];
@@ -153,6 +205,14 @@ class VoiceAgentSpeechQueue {
 
   void update(String text, {required bool complete}) {
     if (_stopped || _finished) return;
+    if (useQwen) {
+      // LLM events contain the cumulative safe preview, including punctuation.
+      if (text.length > _sentLength) {
+        _phrases.add(text.substring(_sentLength));
+        _sentLength = text.length;
+      }
+      return;
+    }
     for (final phrase in _text.update(text, complete: complete)) {
       _phrases.add(phrase);
     }
@@ -172,18 +232,35 @@ class VoiceAgentSpeechQueue {
     unawaited(_phrases.close());
   }
 
+  Future<void> _waitForSpace() async {
+    while (_queuedClips >= 2 && !_stopped) {
+      final space = Completer<void>();
+      _waiting.add(space);
+      await space.future;
+    }
+  }
+
   Future<void> _produce() async {
     var listening = false;
     try {
       await open();
       listening = true;
+      if (useQwen) {
+        await for (final clip in qwenAudio(
+          worker,
+          _phrases.stream,
+          stopped: () => _stopped,
+        )) {
+          await _waitForSpace();
+          if (_stopped) break;
+          _queuedClips++;
+          _clips.add(clip);
+        }
+        return;
+      }
       await for (final phrase in _phrases.stream) {
         if (_stopped) break;
-        while (_queuedClips >= 2 && !_stopped) {
-          final space = Completer<void>();
-          _waiting.add(space);
-          await space.future;
-        }
+        await _waitForSpace();
         if (_stopped) break;
         final audio = await worker.call('synthesize', {'text': phrase});
         if (_stopped) break;
@@ -193,6 +270,13 @@ class VoiceAgentSpeechQueue {
     } catch (error) {
       _failed(error);
     } finally {
+      if (useQwen && listening) {
+        try {
+          await worker.call('qwenEnd');
+        } catch (error) {
+          _failed(error);
+        }
+      }
       // A failed open must still have a listener to let close() complete.
       if (!listening) {
         unawaited(_phrases.stream.drain<void>());
@@ -218,6 +302,7 @@ class VoiceAgentSpeechQueue {
     unawaited(_phrases.close());
     await Future.wait([_producer, _consumer]);
     if (_error != null) throw _error!;
+    if (!_stopped) await finishPlayback?.call();
     if (_stopped) throw const VoiceAgentCancelled();
   }
 

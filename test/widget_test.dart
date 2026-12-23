@@ -48,15 +48,15 @@ void main() {
   });
   for (final filename in [
     'gemma-4-E2B-it-Q4_K_M.gguf',
-    'gemma4-e2b-sc8380xp-fp16-mtp.qnn',
-    'gemma4-e2b-qcs6490-int16-mtp.qnn',
+    'gemma/qnn/v1.6.0/gemma4-e2b-sc8380xp-fp16-mtp.qnn',
+    'gemma/qnn/v1.6.0/gemma4-e2b-qcs6490-int16-mtp.qnn',
   ]) {
     testWidgets('Tool Use shares the downloaded marker for $filename',
         (tester) async {
       final directory =
           Directory('${documents.path}/ailia MODELS flutter/models')
             ..createSync(recursive: true);
-      File('${directory.path}/$filename').writeAsBytesSync([]);
+      File('${directory.path}/$filename')..createSync(recursive: true)..writeAsBytesSync([]);
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(toolUseCard, 400,

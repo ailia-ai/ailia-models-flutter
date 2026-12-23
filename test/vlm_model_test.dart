@@ -59,9 +59,9 @@ void main() {
               'gemma4-e2b-vlm', 'HTP (QNN): Qualcomm Hexagon HTP',
               soc: soc),
           [
-            'gemma/qnn/v1.5.1',
+            'gemma/qnn/v1.6.0',
             'gemma4-e2b-$soc-${qnnPrecision(soc)}-mtp.qnn',
-            'gemma/qnn/v1.5.1',
+            'gemma/qnn/v1.6.0',
             'gemma4-e2b-$soc-${qnnPrecision(soc)}-mmproj.qnn',
           ]);
     }

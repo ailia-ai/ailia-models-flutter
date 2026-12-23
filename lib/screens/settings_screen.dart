@@ -48,7 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: Text('QNN model format (.qnn)'),
             subtitle: Text(
               'Gemma 4 context binaries loaded on the HTP (NPU) backend.\n'
-              'v1.5.1: gemma4-<model>-<soc>-<precision>-mtp.qnn (MTP capable)\n'
+              'v1.6.0: gemma4-<model>-<soc>-<precision>-mtp.qnn (MTP capable)\n'
               'v1.5.0: gemma4-<model>-<soc>.qnn (older format, no MTP)',
             ),
             isThreeLine: true,

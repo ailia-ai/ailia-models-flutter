@@ -1,13 +1,93 @@
-import 'dart:math';
+import 'dart:async';
+import 'dart:typed_data';
 
-/// Exclude only the known playback settling interval. Quiet speech is preserved.
-class VoiceAgentInputGate {
-  VoiceAgentInputGate(this.remaining);
-  int remaining;
-  List<double> accept(List<double> audio) {
-    final count = min(remaining, audio.length);
-    remaining -= count;
-    return audio.sublist(count);
+/// One decoder per mic stream. Preserve every complete PCM16 sample even
+/// when a platform buffer splits a sample or playback just finished.
+class VoiceAgentMicInput {
+  int? _pendingByte;
+  bool _skipHighByte = false;
+
+  void discard(int byteCount) {
+    // A sample spanning an inactive interval must not enter the next turn.
+    final hadLowByte = _skipHighByte || _pendingByte != null;
+    _skipHighByte = hadLowByte != byteCount.isOdd;
+    _pendingByte = null;
+  }
+
+  Float64List decode(Uint8List bytes) {
+    if (_skipHighByte && bytes.isNotEmpty) {
+      bytes = Uint8List.sublistView(bytes, 1);
+      _skipHighByte = false;
+    }
+    final all = _pendingByte == null
+        ? bytes
+        : Uint8List.fromList([_pendingByte!, ...bytes]);
+    _pendingByte = all.length.isOdd ? all.last : null;
+    final data = ByteData.sublistView(all);
+    final pcm = Float64List(all.length ~/ 2);
+    for (var i = 0; i < pcm.length; i++) {
+      pcm[i] = data.getInt16(i * 2, Endian.little) / 32768;
+    }
+    return pcm;
+  }
+}
+
+/// Keep one subscription alive, but never queue the agent's playback for
+/// the next Whisper turn. Pausing the subscription would buffer those bytes.
+class VoiceAgentMicSession {
+  VoiceAgentMicSession(Stream<Uint8List> source, this.onAudio) {
+    _subscription = source.listen(
+      _receive,
+      onError: _fail,
+      onDone: () {
+        _fail(StateError('マイクの入力が終了しました'));
+      },
+    );
+  }
+
+  final void Function(Float64List) onAudio;
+  late final StreamSubscription<Uint8List> _subscription;
+  final _decoder = VoiceAgentMicInput();
+  StreamController<Float64List>? _turn;
+  Object? _failure;
+
+  Stream<Float64List> begin() {
+    if (_failure != null) throw _failure!;
+    if (_turn != null) throw StateError('マイク入力は開始済みです');
+    final turn = _turn = StreamController<Float64List>();
+    return turn.stream;
+  }
+
+  void _receive(Uint8List bytes) {
+    final turn = _turn;
+    if (turn == null) {
+      _decoder.discard(bytes.length);
+      return;
+    }
+    final pcm = _decoder.decode(bytes);
+    if (pcm.isEmpty) return;
+    turn.add(pcm);
+    onAudio(pcm);
+  }
+
+  void _fail(Object error) {
+    _failure ??= error;
+    _turn?.addError(error);
+    end();
+  }
+
+  void end() {
+    final turn = _turn;
+    _turn = null;
+    if (turn != null) {
+      _decoder.discard(0);
+      unawaited(turn.close());
+    }
+  }
+
+  Future<void> close() async {
+    end();
+    await _subscription.cancel();
   }
 }
 

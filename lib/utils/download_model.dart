@@ -19,7 +19,16 @@ Future<Directory> getDocumentsDirectory(String subFolder) async {
 
 Future<String> getModelPath(String path) async {
   final directory = await getDocumentsDirectory('models');
-  return '${directory.path}/$path';
+  return '${directory.path}/${modelCachePath(path)}';
+}
+
+String modelCachePath(String path) {
+  // Gemma 1.6 uses the same filenames as incompatible 1.5.1 packages.
+  if (path.startsWith('gemma4-') && path.endsWith('.qnn') &&
+      (path.contains('-fp16-') || path.contains('-int16-'))) {
+    path = 'gemma/qnn/v1.6.0/$path';
+  }
+  return path;
 }
 
 /// The SDK may need to fetch a license before the first model download.

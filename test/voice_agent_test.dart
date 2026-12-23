@@ -181,12 +181,23 @@ void main() {
   });
 
   test(
-    'input gating drops only playback settling samples, including partial chunks',
+    'each mic turn preserves its first 400 ms across split PCM16 samples',
     () {
-      final gate = VoiceAgentInputGate(5);
-      expect(gate.accept([.1, .2, .3]), isEmpty);
-      expect(gate.accept([.1, .2, .00001]), [.00001]);
-      expect(gate.accept([.00002]), [.00002]);
+      final bytes = Uint8List(6400 * 2);
+      final data = ByteData.sublistView(bytes);
+      for (int i = 0; i < 6400; i++) {
+        data.setInt16(i * 2, i - 3200, Endian.little);
+      }
+      for (int turn = 0; turn < 2; turn++) {
+        final mic = VoiceAgentMicInput();
+        final samples = [
+          ...mic.decode(bytes.sublist(0, 1)),
+          ...mic.decode(bytes.sublist(1, 319)),
+          ...mic.decode(bytes.sublist(319)),
+        ];
+        expect(samples, List.generate(6400, (i) => (i - 3200) / 32768));
+        expect(mic.decode(Uint8List.fromList([255])), isEmpty);
+      }
     },
   );
 

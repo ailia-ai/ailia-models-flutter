@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'dart:typed_data';
 
 import '../utils/download_model.dart';
+import '../utils/qnn_env.dart';
 
 class Speaker {
   void play(AiliaVoiceResult audio, String outputPath) async {
@@ -45,6 +46,25 @@ class TextToSpeech {
   static const int MODEL_TYPE_GPT_SOVITS_V2_PRO_DISTILL_BASE_JA = 6;
 
   int? _openedModelType;
+  int? _openedEnv;
+
+  static List<String?> voiceFiles(int modelType, String? soc) {
+    if (soc == null) return _v2ProFiles(modelType)!;
+    if (modelType != MODEL_TYPE_GPT_SOVITS_V2_PRO_JA) {
+      throw UnsupportedError('QNN requires GPT-SoVITS V2 Pro Normal');
+    }
+    final files = _v2ProFiles(modelType)!;
+    return [files[0], voiceQnnPath(soc), null, files[3], null, files[5]];
+  }
+
+  static void openVoice(AiliaVoiceModel model, String root, int type,
+      String? soc, int env) {
+    final paths = [for (final file in voiceFiles(type, soc))
+      file == null ? null : '$root/$file'];
+    model.openGPTSoVITSV2ProModel(paths[0]!, paths[1]!, paths[2], paths[3]!,
+        paths[4], paths[5]!, null, null, env);
+  }
+
   bool _referenceReady = false;
 
   bool _isGPTSoVITS(int modelType) {
@@ -103,7 +123,7 @@ class TextToSpeech {
         .hasMatch(text);
   }
 
-  List<String> getModelList(int modelType) {
+  List<String> getModelList(int modelType, {String? soc}) {
     List<String> modelList = List<String>.empty(growable: true);
 
     if (_isGPTSoVITS(modelType)) {
@@ -218,9 +238,9 @@ class TextToSpeech {
 
     final v2ProFiles = _v2ProFiles(modelType);
     if (v2ProFiles != null) {
-      for (final file in v2ProFiles) {
+      for (final file in voiceFiles(modelType, soc).whereType<String>()) {
         // The download folder on the server matches the local folder.
-        modelList.add(file.substring(0, file.indexOf('/')));
+        modelList.add(file.endsWith('.qnn') ? voiceQnnFolder : file.substring(0, file.indexOf('/')));
         modelList.add(file);
       }
     }
@@ -231,8 +251,8 @@ class TextToSpeech {
   /// Opens the voice model and its dictionaries. Calling again with the
   /// same model type is a no-op, so consecutive runs reuse the loaded
   /// model and its reference feature.
-  Future<void> open(int modelType) async {
-    if (_openedModelType == modelType) {
+  Future<void> open(int modelType, {int? env}) async {
+    if (_openedModelType == modelType && _openedEnv == env) {
       return;
     }
     close();
@@ -247,18 +267,10 @@ class TextToSpeech {
           ailia_voice_dart.AILIA_VOICE_MODEL_TYPE_TACOTRON2,
           ailia_voice_dart.AILIA_VOICE_CLEANER_TYPE_BASIC,
           ailia_voice_dart.AILIA_ENVIRONMENT_ID_AUTO);
-    } else if (_v2ProFiles(modelType) case final v2ProFiles?) {
-      final files = [for (final file in v2ProFiles) await getModelPath(file)];
-      _ailiaVoiceModel.openGPTSoVITSV2ProModel(
-          files[0],
-          files[1],
-          files[2],
-          files[3],
-          files[4],
-          files[5],
-          null,
-          null,
-          ailia_voice_dart.AILIA_ENVIRONMENT_ID_AUTO);
+    } else if (_v2ProFiles(modelType) != null) {
+      openVoice(_ailiaVoiceModel, await getModelPath(''), modelType,
+          env == speechQnnEnvId ? voiceQnnSoc! : null,
+          speechEngineEnvId(env ?? ailia_voice_dart.AILIA_ENVIRONMENT_ID_AUTO));
     } else {
       _ailiaVoiceModel.openModel(
           await getModelPath("t2s_encoder.onnx"),
@@ -290,6 +302,7 @@ class TextToSpeech {
     }
 
     _openedModelType = modelType;
+    _openedEnv = env;
     _referenceReady = false;
   }
 
@@ -297,14 +310,14 @@ class TextToSpeech {
   /// the model on the first run; later runs reuse the opened instance
   /// and skip SetReference for speed.
   Future<void> inference(
-      String targetText, String outputPath, int modelType) async {
-    final audio = await synthesize(targetText, modelType);
+      String targetText, String outputPath, int modelType, {int? env}) async {
+    final audio = await synthesize(targetText, modelType, env: env);
     _speaker.play(audio, outputPath);
   }
 
   /// Synthesizes [targetText] without playing it.
-  Future<AiliaVoiceResult> synthesize(String targetText, int modelType) async {
-    await open(modelType);
+  Future<AiliaVoiceResult> synthesize(String targetText, int modelType, {int? env}) async {
+    await open(modelType, env: env);
 
     if (_isGPTSoVITS(modelType) && !_referenceReady) {
       ByteData data = await rootBundle.load("assets/reference_audio_girl.wav");

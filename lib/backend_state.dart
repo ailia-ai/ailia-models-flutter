@@ -21,11 +21,11 @@ class BackendState {
 
   List<AiliaEnvironment> _envList = [];
 
-  /// Whether the open demo runs ailia Speech, which opens its own .qnn
+  /// Whether the open demo runs ailia Speech or Voice, which opens its own .qnn
   /// context binaries instead of the ailia SDK QNN environments.
   bool _speechDemo = false;
 
-  /// Whether ailia Speech has a .qnn context binary for the open demo on
+  /// Whether ailia Speech or Voice has a .qnn context binary for the open demo on
   /// this SoC; only then the selector offers its HTP (QNN) backend.
   bool _speechSupportsQnn = false;
   final ValueNotifier<int> selectedEnvId = ValueNotifier<int>(0);
@@ -86,10 +86,12 @@ class BackendState {
       {required bool preferQnn,
       bool forLlm = false,
       String? speechModel,
+      bool forVoice = false,
       Set<String>? supportedQnnSocs}) {
-    _speechDemo = speechModel != null;
+    _speechDemo = speechModel != null || forVoice;
     _speechSupportsQnn =
-        speechModel != null && preferQnn && speechQnnSoc(speechModel) != null;
+        preferQnn && (forVoice ? voiceQnnSoc != null :
+        speechModel != null && speechQnnSoc(speechModel) != null);
     if (forLlm) {
       final soc = preferQnn ? availableWindowsQnnSoc() : null;
       _llmSupportsQnn = soc != null &&
