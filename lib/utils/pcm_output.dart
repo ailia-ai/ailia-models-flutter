@@ -85,10 +85,7 @@ class PcmOutput {
     if (_device == nullptr) {
       _rate = rate;
       _channels = channels;
-      final test = manual;
-      final ptr = await Isolate.run(
-        () => _open(rate, channels, rate * 8, rate * 3 ~/ 2, test ? 1 : 0),
-      );
+      final ptr = await _openDevice(rate, channels, manual);
       if (ptr == nullptr) throw StateError('音声出力デバイスを開けませんでした');
       if (_closed) {
         await _release(ptr);
@@ -151,6 +148,16 @@ class PcmOutput {
       calloc.free(dst);
     }
   }
+
+  // A closure inside add() can share the timer's capture of this and
+  // transitively capture UI objects through onPlayed.
+  static Future<Pointer<Void>> _openDevice(
+    int rate,
+    int channels,
+    bool manual,
+  ) => Isolate.run(
+    () => _open(rate, channels, rate * 8, rate * 3 ~/ 2, manual ? 1 : 0),
+  );
 
   static Future<void> _release(Pointer<Void> ptr) =>
       Isolate.run(() => _close(ptr));

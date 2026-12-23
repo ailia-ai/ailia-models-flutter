@@ -1,8 +1,24 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:ailia_models_flutter/utils/pcm_output.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'device setup keeps unsendable playback callbacks on the UI isolate',
+    () async {
+      final played = Completer<int>();
+      final output = PcmOutput(
+        manual: true,
+        onPlayed: (pcm, _, _) => played.complete(pcm.length),
+      );
+      addTearDown(output.close);
+      await output.add(Float64List(100), 1000, 1);
+      output.render(100, end: true);
+      expect(await played.future, 100);
+    },
+  );
+
   test('stereo wrap, backpressure, buffering and short tail', () async {
     final played = <double>[];
     final p = PcmOutput(
