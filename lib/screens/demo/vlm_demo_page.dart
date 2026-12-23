@@ -97,8 +97,7 @@ class _VlmDemoPageState extends State<VlmDemoPage>
   /// conversation.
   Future<void> _loadSampleImage() async {
     try {
-      final imageFile = await MultimodalLargeLanguageModel.downloadFile(
-          _sampleImageUrl, await getModelPath("sample_image.jpg"));
+      final imageFile = await downloadModel(_sampleImageUrl, "sample_image.jpg");
       final loaded = await decodeImageFromList(await imageFile.readAsBytes());
       safeSetState(() {
         _image = loaded;
@@ -157,8 +156,7 @@ class _VlmDemoPageState extends State<VlmDemoPage>
       if (captured == null) throw StateError('Camera capture failed');
       return captured;
     }
-    final file = await MultimodalLargeLanguageModel.downloadFile(
-        _sampleImageUrl, await getModelPath("sample_image.jpg"));
+    final file = await downloadModel(_sampleImageUrl, "sample_image.jpg");
     return file.path;
   }
 

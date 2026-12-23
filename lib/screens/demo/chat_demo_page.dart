@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:ailia/ailia_license.dart';
 import 'package:flutter/material.dart';
 
 import '../../backend_state.dart';
@@ -9,6 +8,7 @@ import '../../large_language_model/large_language_model.dart';
 import '../../large_language_model/mtp.dart';
 import '../../large_language_model/qnn_model.dart';
 import '../../model_catalog.dart';
+import '../../utils/download_model.dart';
 import 'chat_bubble.dart';
 import 'demo_session.dart';
 import 'mtp_switch.dart';
@@ -83,15 +83,12 @@ class _ChatDemoPageState extends State<ChatDemoPage>
         _messages.clear();
       });
     }
-    await AiliaLicense.checkAndDownloadLicense();
+    await checkAndDownloadLicense();
     final llm = LargeLanguageModel();
     final modelList = llm.getModelList(widget.model.id, selectedBackend);
     final url =
         "https://storage.googleapis.com/ailia-models/${modelList[0]}/${modelList[1]}";
     final modelFile = await _session.downloadFile(url, modelList[1]);
-    if (modelFile == null) {
-      throw Exception("Model download failed");
-    }
     File? assistantFile;
     if (useMtp) {
       final assistant =
@@ -99,9 +96,6 @@ class _ChatDemoPageState extends State<ChatDemoPage>
       assistantFile = await _session.downloadFile(
           "https://storage.googleapis.com/ailia-models/${assistant[0]}/${assistant[1]}",
           assistant[1]);
-      if (assistantFile == null) {
-        throw Exception("MTP model download failed");
-      }
     }
     if (!mounted) {
       // The screen was closed during the download; do not load the model.
@@ -234,7 +228,7 @@ class _ChatDemoPageState extends State<ChatDemoPage>
           'TPS: ${formatTps(timing.tps)} tokens/s\n'
           '${_mtpStatus()}');
     } catch (e) {
-      _session.showError("Inference Error: $e");
+      _session.showError(e);
     } finally {
       _generating = false;
       _streaming = false;

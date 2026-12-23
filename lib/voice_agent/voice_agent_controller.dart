@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:ailia/ailia_license.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
@@ -104,13 +103,11 @@ class VoiceAgentController extends ChangeNotifier {
       final name = pairs[i + 1];
       progress = 'Downloading $name';
       _notify();
-      final file = File(await getModelPath(name));
-      await _downloader!.download(
-        Uri.parse(
-          'https://storage.googleapis.com/ailia-models/${pairs[i]}/${path.basename(name)}',
-        ),
-        file,
-        (int bytes, int total) {
+      final file = await downloadModel(
+        'https://storage.googleapis.com/ailia-models/${pairs[i]}/${path.basename(name)}',
+        name,
+        downloader: _downloader!,
+        onProgress: (int bytes, int total) {
           if (_stopping) return;
           progress = '$name (${bytes ~/ 1048576} / ${total ~/ 1048576} MB)';
           downloadProgress = total > 0 ? bytes / total : null;
@@ -125,7 +122,7 @@ class VoiceAgentController extends ChangeNotifier {
 
   Future<void> _prepare() async {
     _config.validate();
-    await AiliaLicense.checkAndDownloadLicense();
+    await checkAndDownloadLicense();
     _check();
     _cache = await (await getTemporaryDirectory()).createTemp(
       'ailia-voice-agent-',

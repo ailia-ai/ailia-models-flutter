@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:ailia_llm/ailia_llm_model.dart';
-import 'package:http/http.dart' as http;
 import 'multimodal_model_files.dart';
 import 'media_prompt.dart';
 import 'qnn_model.dart';
@@ -312,13 +311,5 @@ class MultimodalLargeLanguageModel {
   void close() {
     cancel();
     _ailiaLLMModel.close();
-  }
-
-  // Helper method to download a file
-  static Future<File> downloadFile(String url, String filename) async {
-    final response = await http.get(Uri.parse(url));
-    final file = File(filename);
-    await file.writeAsBytes(response.bodyBytes);
-    return file;
   }
 }

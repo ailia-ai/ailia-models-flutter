@@ -79,7 +79,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refreshDownloaded() async {
-    final status = SdkStatus.instance.refresh();
     // Resolve the model directory once instead of a platform-channel
     // round trip per model.
     final base = await getModelPath('');
@@ -114,7 +113,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _downloaded = downloaded;
       });
     }
-    await status;
+    // Show cached models without waiting for the license file to be read.
+    await SdkStatus.instance.refresh();
   }
 
   @override
