@@ -13,6 +13,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   audioplayers_windows
   camera_windows
   permission_handler_windows
+  proxy_setting_windows
   record_windows
 )
 

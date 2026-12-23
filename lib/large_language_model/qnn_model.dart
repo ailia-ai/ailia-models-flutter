@@ -60,18 +60,18 @@ List<String> qnnMmprojFiles(String soc) {
 /// Published QNN context binary formats for the Gemma 4 text body.
 enum QnnModelFormat {
   v150('v1.5.0'),
-  v151('v1.5.1');
+  v160('v1.6.0');
 
   const QnnModelFormat(this.label);
   final String label;
 }
 
 /// Debug option chosen in Settings. Not persisted: every launch starts
-/// with the MTP-capable v1.5.1 format.
-QnnModelFormat qnnModelFormat = QnnModelFormat.v151;
+/// with the MTP-capable v1.6.0 format.
+QnnModelFormat qnnModelFormat = QnnModelFormat.v160;
 
-/// ailia LLM 1.5.1 context binaries (QAIRT 2.47) with the AR-4 MTP graph.
-const qnnModelFolder = 'gemma/qnn/v1.5.1';
+/// ailia LLM 1.6.0 context binaries (QAIRT 2.47) with the AR-4 MTP graph.
+const qnnModelFolder = 'gemma/qnn/v1.6.0';
 
 /// ailia LLM 1.5.0 context binaries, selectable as a debug option.
 const qnnLegacyModelFolder = 'gemma/qnn/v1.5.0';

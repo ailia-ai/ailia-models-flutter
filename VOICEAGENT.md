@@ -3,18 +3,20 @@
 Select **Voice Agent** below **Tool Use** to run the voice agent ported from
 ailia-models-kotlin. Choose Whisper Medium (default) or Large V3 Turbo, Gemma 4
 E2B (default) or E4B, and a separate backend for recognition, responses and
-GPT-SoVITS V2-Pro Distill Base synthesis. MTP defaults to on for E2B and off for
+speech synthesis. In **音声合成モデル**, choose GPT-SoVITS V2 Pro (default) or
+Qwen3-TTS Streaming. MTP defaults to on for E2B and off for
 E4B; each model remembers its setting while this screen is open. The QNN choices
 follow this Flutter app's existing platform/SoC support (converted Speech and
-LLM models on supported Windows ARM64 devices; synthesis requires SDK FP16).
+LLM models on supported Windows ARM64 devices). Both voice models support
+HTP on SC8380XP and QCS6490.
 Unsupported model/backend combinations disable MTP or fall back to CPU.
 
 Press **開始** and allow microphone access. Japanese speech passes through
 Silero VAD v6.2, Whisper, Gemma's structured tool API and response synthesis.
-About one second of silence ends a turn, or use **送信** to submit manually;
-recordings are limited to 30 seconds. The microphone pauses during processing
-and playback and resumes automatically, excluding 400 ms of playback settling
-audio. The black call screen shows a PCM-driven white orb and the latest input
+About one second of silence ends a turn, or use **送信** to submit manually.
+The microphone stays open throughout the session. Only audio captured during
+listening is sent to Whisper. The black call screen shows a PCM-driven white
+orb and the latest input
 and response. Its animation ports the Kotlin view's 12 PCM sections, asymmetric
 energy smoothing, 180 ms stale-audio decay, state-dependent integrated motion,
 48 outline points and closed Catmull-Rom curve, with solid white on black.
@@ -41,12 +43,12 @@ when compacting near the context limit, and continues long answers internally.
 Tool syntax is filtered from streaming text and speech. Synthesis runs beside
 generation on its own isolate and queues punctuation-delimited phrases;
 each clip plays as soon as it is synthesized, with at most two finished clips
-waiting. The GPT-SoVITS model and its reference audio are set up on the first
-reply and kept until the session ends, so later turns skip that setup.
+waiting. Qwen3-TTS generates successive PCM chunks for each phrase. Both
+engines reuse the model and reference audio until the session ends.
 Cancellation joins native synthesis before the next recognition turn.
 
 Turn off **応答の音声合成** for text responses. In microphone mode this also skips
-voice model downloads. **テスト：GPT-SoVITS合成音声** synthesizes one query per line
+voice model downloads. Test mode uses the selected engine to synthesize one query per line
 and feeds its PCM through the same VAD/recognition path without microphone
 access. Voice synthesis remains enabled for test inputs. Query text is never
 sent directly to Gemma. After the final response the last turn stays visible;

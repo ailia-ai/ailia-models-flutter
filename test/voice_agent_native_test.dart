@@ -8,7 +8,6 @@ import 'package:ailia/ailia_license.dart';
 import 'package:ailia_llm/ailia_llm_model.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_audio.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_camera.dart';
-import 'package:ailia_models_flutter/voice_agent/voice_agent_speech_turn.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_worker.dart';
 import 'package:ailia_models_flutter/utils/qnn_env.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -123,10 +122,6 @@ void main() {
             'env': cpuEnvironmentId(),
             'model': 'whisper_large_v3_turbo',
           });
-          final gate = VoiceAgentInputGate(
-            audio.sampleRate * audio.channels * 400 ~/ 1000,
-          );
-          expect(gate.accept(List.filled(gate.remaining, .1)), isEmpty);
           expect(
             await models.call('push', {
               'pcm': Float64List(audio.sampleRate * 12 ~/ 10),

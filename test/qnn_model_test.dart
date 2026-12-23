@@ -19,9 +19,9 @@ void main() {
   });
   test('selects a separate context binary for each supported Windows SoC', () {
     expect(qnnTextModelFiles('gemma4-e2b', 'sc8380xp'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e2b-sc8380xp-fp16-mtp.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e2b-sc8380xp-fp16-mtp.qnn']);
     expect(qnnTextModelFiles('gemma4-e2b', 'qcs6490'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e2b-qcs6490-int16-mtp.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e2b-qcs6490-int16-mtp.qnn']);
   });
 
   test('rejects unsupported models and SoCs instead of substituting packages',
@@ -33,8 +33,8 @@ void main() {
   });
 
   test('debug option loads the v1.5.0 context binaries', () {
-    addTearDown(() => qnnModelFormat = QnnModelFormat.v151);
-    expect(qnnModelFormat, QnnModelFormat.v151);
+    addTearDown(() => qnnModelFormat = QnnModelFormat.v160);
+    expect(qnnModelFormat, QnnModelFormat.v160);
     qnnModelFormat = QnnModelFormat.v150;
     expect(qnnTextModelFiles('gemma4-e2b', 'sc8380xp'),
         ['gemma/qnn/v1.5.0', 'gemma4-e2b-sc8380xp.qnn']);
@@ -42,17 +42,17 @@ void main() {
         ['gemma/qnn/v1.5.0', 'gemma4-e4b-sc8380xp.qnn']);
     expect(qnnTextModelFiles('gemma4-e2b', 'qcs6490'),
         ['gemma/qnn/v1.5.0', 'gemma4-e2b-qcs6490.qnn']);
-    // The assistant only exists for the v1.5.1 bodies.
+    // The assistant only exists for the v1.6.0 bodies.
     expect(mtpAssistantFiles('gemma4-e2b', 'HTP', soc: 'sc8380xp')[0],
-        'gemma/qnn/v1.5.1');
+        'gemma/qnn/v1.6.0');
   });
 
   test('projector follows the selected QNN model format', () {
-    addTearDown(() => qnnModelFormat = QnnModelFormat.v151);
+    addTearDown(() => qnnModelFormat = QnnModelFormat.v160);
     expect(qnnMmprojFiles('sc8380xp'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e2b-sc8380xp-fp16-mmproj.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e2b-sc8380xp-fp16-mmproj.qnn']);
     expect(qnnMmprojFiles('qcs6490'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e2b-qcs6490-int16-mmproj.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e2b-qcs6490-int16-mmproj.qnn']);
     qnnModelFormat = QnnModelFormat.v150;
     expect(qnnMmprojFiles('sc8380xp'),
         ['gemma/qnn/v1.5.0', 'gemma4-e2b-sc8380xp-mmproj.qnn']);
@@ -60,7 +60,7 @@ void main() {
   });
 
   test('MTP is unavailable only for the v1.5.0 QNN format', () {
-    addTearDown(() => qnnModelFormat = QnnModelFormat.v151);
+    addTearDown(() => qnnModelFormat = QnnModelFormat.v160);
     expect(mtpAvailable('gemma4-e2b', 'HTP'), isTrue);
     expect(mtpAvailable('gemma2', 'CPU'), isFalse);
     qnnModelFormat = QnnModelFormat.v150;
@@ -74,11 +74,11 @@ void main() {
 
   test('selects the MTP assistant matching the body', () {
     expect(mtpAssistantFiles('gemma4-e2b', 'HTP', soc: 'sc8380xp'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e2b-sc8380xp-fp16-mtp-assistant.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e2b-sc8380xp-fp16-mtp-assistant.qnn']);
     expect(mtpAssistantFiles('gemma4-e2b-alm', 'HTP', soc: 'qcs6490'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e2b-qcs6490-int16-mtp-assistant.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e2b-qcs6490-int16-mtp-assistant.qnn']);
     expect(mtpAssistantFiles('gemma4-e4b', 'HTP', soc: 'sc8380xp'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e4b-sc8380xp-fp16-mtp-assistant.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e4b-sc8380xp-fp16-mtp-assistant.qnn']);
     expect(mtpAssistantFiles('gemma4-e2b-tool-use', 'CPU'),
         ['gemma', 'mtp-gemma-4-E2B-it-Q4_0.gguf']);
     expect(mtpAssistantFiles('gemma4-e4b', 'Vulkan'),

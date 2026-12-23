@@ -5,13 +5,17 @@ PODS:
     - Flutter
   - ailia_llm (0.0.1):
     - Flutter
-  - ailia_speech (0.0.1):
+  - ailia_speech (1.6.0):
     - Flutter
   - ailia_tokenizer (0.0.1):
+    - Flutter
+  - ailia_tracker (0.0.1):
     - Flutter
   - ailia_voice (0.0.1):
     - Flutter
   - Flutter (1.0.0)
+  - proxy_setting_ios (0.0.5):
+    - Flutter
 
 DEPENDENCIES:
   - ailia (from `.symlinks/plugins/ailia/ios`)
@@ -19,8 +23,10 @@ DEPENDENCIES:
   - ailia_llm (from `.symlinks/plugins/ailia_llm/ios`)
   - ailia_speech (from `.symlinks/plugins/ailia_speech/ios`)
   - ailia_tokenizer (from `.symlinks/plugins/ailia_tokenizer/ios`)
+  - ailia_tracker (from `.symlinks/plugins/ailia_tracker/ios`)
   - ailia_voice (from `.symlinks/plugins/ailia_voice/ios`)
   - Flutter (from `Flutter`)
+  - proxy_setting_ios (from `.symlinks/plugins/proxy_setting_ios/ios`)
 
 EXTERNAL SOURCES:
   ailia:
@@ -33,19 +39,25 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/ailia_speech/ios"
   ailia_tokenizer:
     :path: ".symlinks/plugins/ailia_tokenizer/ios"
+  ailia_tracker:
+    :path: ".symlinks/plugins/ailia_tracker/ios"
   ailia_voice:
     :path: ".symlinks/plugins/ailia_voice/ios"
   Flutter:
     :path: Flutter
+  proxy_setting_ios:
+    :path: ".symlinks/plugins/proxy_setting_ios/ios"
 
 SPEC CHECKSUMS:
   ailia: dfd9d82d32f8858e00de4dfbbd215f055b9f1846
   ailia_audio: 5d473878c872e2adea458b313d87ec39fafe2939
-  ailia_llm: b23d1593ee2386ae5f7a0204937d40258a5d0972
-  ailia_speech: 0141beec68eb0296b1faee725958e516152eaa8d
+  ailia_llm: 00ff4117cb7da0bfdf5b9010178469dc566ca055
+  ailia_speech: 01a4cacd04775f5a1595a36de233fb7ab8406b96
   ailia_tokenizer: 4ef32d01e2e47fff31851673d5a104cd52e407e0
+  ailia_tracker: c331bf94cb9db1720b14104e453317af9d82935a
   ailia_voice: e1e4de56e23fde371980c529efc2ec740655d479
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
+  proxy_setting_ios: 2b1813e70bcbebcf4ddbb877a3e055456306eaf6
 
 PODFILE CHECKSUM: 2856be29c7aea35810e0c2a73007b9125d9655da
 

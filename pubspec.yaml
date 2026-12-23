@@ -72,6 +72,8 @@ dependencies:
   wav:
   image:
   http: ^1.2.2
+  detect_proxy_setting: 0.0.6
+  proxy_setting_platform_interface: 0.0.3
   ffi:
   audioplayers:
   permission_handler:
@@ -83,6 +85,10 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.6
+  native_toolchain_c: ^0.19.2
+  hooks: ^2.0.2
+  code_assets: ^1.2.1
+  crypto: ^3.0.8
 
 dependency_overrides:
   # Vendored fork that adds CameraWindows.getPreviewFrame, used by the

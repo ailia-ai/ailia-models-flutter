@@ -10,6 +10,7 @@ import 'package:ailia_speech/ailia_speech_model.dart';
 import 'package:ailia_voice/ailia_voice.dart' as voice_api;
 import 'package:ailia_voice/ailia_voice_model.dart';
 import 'package:ffi/ffi.dart';
+import 'package:wav/wav.dart';
 
 import '../large_language_model/qnn_model.dart';
 import '../text_to_speech/text_to_speech.dart';
@@ -193,6 +194,22 @@ void _runVoiceAgentWorker(SendPort events) {
     model?.close();
   }
 
+  void readReference(Map command) {
+    if (command['referenceWav'] case final Uint8List bytes) {
+      final wav = Wav.read(bytes);
+      final pcm = Float64List(wav.channels.first.length * wav.channels.length);
+      int offset = 0;
+      for (int i = 0; i < wav.channels.first.length; i++) {
+        for (final channel in wav.channels) {
+          pcm[offset++] = channel[i];
+        }
+      }
+      command['reference'] = pcm;
+      command['channels'] = wav.channels.length;
+      command['rate'] = wav.samplesPerSecond;
+    }
+  }
+
   Future<dynamic> execute(Map command) async {
     switch (command['method']) {
       case 'listen':
@@ -313,6 +330,60 @@ void _runVoiceAgentWorker(SendPort events) {
           llm = null;
           model.close();
         }
+      case 'qwenStart':
+        cancelled = false;
+        check();
+        if (voice != null) {
+          voice!.streamingStart();
+          return null;
+        }
+        final model = AiliaVoiceModel();
+        try {
+          final paths = (command['paths'] as List).cast<String>();
+          final qnn = paths.length == 4;
+          model.openQwen3TTSModel(
+            paths[0],
+            qnn ? null : paths[3],
+            qnn ? null : paths[4],
+            qnn ? null : paths[5],
+            null,
+            qnn ? null : paths[6],
+            paths.last,
+            paths[1],
+            paths[2],
+            command['env'] as int,
+          );
+          model.setLanguage('ja');
+          readReference(command);
+          model.setReference(
+            (command['reference'] as List).cast<double>(),
+            command['rate'] as int,
+            command['channels'] as int,
+            '水をマレーシアから買わなくてはならない。',
+          );
+          model.streamingStart();
+          voice = model;
+        } catch (_) {
+          model.close();
+          rethrow;
+        }
+        return null;
+      case 'qwenCompute':
+        check();
+        final delta = command['delta'] as String?;
+        if (delta != null) voice!.streamingPushText(delta);
+        if (command['flush'] == true) voice!.streamingFlush();
+        final result = voice!.streamingCompute();
+        final audio = result.audio;
+        return {
+          'more': result.more,
+          'pcm': Float64List.fromList(audio.pcm),
+          'rate': audio.sampleRate,
+          'channels': audio.nChannels,
+        };
+      case 'qwenEnd':
+        voice!.streamingEnd();
+        return null;
       case 'voiceOpen':
         cancelled = false;
         check();
@@ -324,17 +395,12 @@ void _runVoiceAgentWorker(SendPort events) {
         // is retried on the next turn instead of reusing a partial model.
         try {
           final root = command['root'] as String;
-          const distill = 'gpt-sovits-v2-pro-distill';
-          const base = 'gpt-sovits-v2-pro';
-          model.openGPTSoVITSV2ProModel(
-            '$root/$distill/t2s_encoder_distill_base.onnx',
-            '$root/$distill/t2s_fsdec_distill_base.onnx',
-            '$root/$distill/t2s_sdec_distill_base.opt.onnx',
-            '$root/$base/cnhubert.onnx',
-            '$root/$distill/vits_distill_base.onnx',
-            '$root/$base/sv.onnx',
-            null,
-            null,
+          TextToSpeech.openVoice(
+            model,
+            root,
+            command['type'] as int? ??
+                TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_DISTILL_BASE_JA,
+            command['soc'] as String?,
             command['env'] as int,
           );
           model.openDictionary(
@@ -349,6 +415,7 @@ void _runVoiceAgentWorker(SendPort events) {
             '水をマレーシアから買わなくてはならない。',
             voice_api.AILIA_VOICE_G2P_TYPE_GPT_SOVITS_JA,
           );
+          readReference(command);
           model.setReference(
             (command['reference'] as List).cast<double>(),
             command['rate'] as int,

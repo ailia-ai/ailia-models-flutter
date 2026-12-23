@@ -20,16 +20,16 @@ void main() {
         multimodalModelFiles('gemma4-e2b-vlm', 'CPU'));
     for (final soc in ['sc8380xp', 'qcs6490']) {
       expect(multimodalModelFiles('gemma4-e2b-alm', 'HTP', soc: soc), [
-        'gemma/qnn/v1.5.1',
+        'gemma/qnn/v1.6.0',
         'gemma4-e2b-$soc-${qnnPrecision(soc)}-mtp.qnn',
-        'gemma/qnn/v1.5.1',
+        'gemma/qnn/v1.6.0',
         'gemma4-e2b-$soc-${qnnPrecision(soc)}-mmproj.qnn',
       ]);
     }
   });
 
   test('v1.5.0 QNN format never downloads the MTP assistant', () {
-    addTearDown(() => qnnModelFormat = QnnModelFormat.v151);
+    addTearDown(() => qnnModelFormat = QnnModelFormat.v160);
     qnnModelFormat = QnnModelFormat.v150;
     expect(
         multimodalModelFiles('gemma4-e2b-alm', 'HTP',
@@ -80,7 +80,7 @@ void main() {
     expect(LargeLanguageModel().getModelList('gemma4-e4b', 'CPU'),
         ['gemma', 'gemma-4-E4B-it-Q4_K_M.gguf']);
     expect(qnnTextModelFiles('gemma4-e4b', 'sc8380xp'),
-        ['gemma/qnn/v1.5.1', 'gemma4-e4b-sc8380xp-fp16-mtp.qnn']);
+        ['gemma/qnn/v1.6.0', 'gemma4-e4b-sc8380xp-fp16-mtp.qnn']);
     expect(() => qnnTextModelFiles('gemma4-e4b', 'qcs6490'),
         throwsUnsupportedError);
     final model = modelCatalog.singleWhere((m) => m.id == 'gemma4-e4b');

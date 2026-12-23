@@ -9,6 +9,7 @@ import 'demo/model_variant_selector.dart';
 import 'demo/nlp_demo_page.dart';
 import 'demo/stt_demo_page.dart';
 import 'demo/tts_demo_page.dart';
+import 'demo/qwen_stream_page.dart';
 import 'demo/tool_use_demo_page.dart';
 import 'demo/vision_demo_page.dart';
 import 'demo/voice_agent_demo_page.dart';
@@ -47,6 +48,7 @@ class _DemoScreenState extends State<DemoScreen> {
     BackendState.instance.applyModelDefault(
       preferQnn: _model.qnnSupported,
       forLlm: _model.usesLlmBackend,
+      forVoice: _model.isTextToSpeech,
       speechModel: _model.isSpeechToText ? _model.id : null,
       supportedQnnSocs: _model.supportedQnnSocs,
     );
@@ -89,6 +91,7 @@ class _DemoScreenState extends State<DemoScreen> {
     if (model.input == ModelInputKind.imageText) {
       return VlmDemoPage(model: model);
     }
+    if (model.id == 'qwen3-tts') return QwenStreamPage(model);
     if (model.isTextToSpeech) {
       return TtsDemoPage(model: model);
     }

@@ -2,6 +2,8 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../../model_catalog.dart';
+import '../../backend_state.dart';
+import '../../utils/qnn_env.dart';
 import '../../text_to_speech/text_to_speech.dart';
 import '../../utils/download_model.dart';
 import 'demo_session.dart';
@@ -89,8 +91,10 @@ class _TtsDemoPageState extends State<TtsDemoPage> with SafeSetStateMixin {
   /// files and G2P dictionaries from the model type and keeps the
   /// instance open so later runs skip the load and SetReference.
   Future<void> _runTextToSpeech() async {
-    final modelType = _modelType;
-    List<String> modelList = _tts.getModelList(modelType);
+    final env = _isV2Pro ? selectedEnvId : null;
+    final soc = env == speechQnnEnvId ? voiceQnnSoc! : null;
+    final modelType = soc == null ? _modelType : _V2ProVariant.normal.modelType;
+    List<String> modelList = _tts.getModelList(modelType, soc: soc);
     if (!await _session.downloadModelList(modelList)) {
       return;
     }
@@ -100,7 +104,7 @@ class _TtsDemoPageState extends State<TtsDemoPage> with SafeSetStateMixin {
 
     int startTime = DateTime.now().millisecondsSinceEpoch;
     if (!await _runTtsGeneration(
-        () => _tts.inference(targetText, outputPath, modelType))) {
+        () => _tts.inference(targetText, outputPath, modelType, env: env))) {
       return;
     }
     int endTime = DateTime.now().millisecondsSinceEpoch;
@@ -193,7 +197,12 @@ class _TtsDemoPageState extends State<TtsDemoPage> with SafeSetStateMixin {
       session: _session,
       children: [
         if (_isV2Pro) ...[
-          _buildV2ProSelector(),
+          ValueListenableBuilder<int>(
+            valueListenable: BackendState.instance.selectedEnvId,
+            builder: (_, env, child) => env == speechQnnEnvId
+                ? const Text('Normal · HTP (QNN) INT16')
+                : _buildV2ProSelector(),
+          ),
           const SizedBox(height: 8),
         ],
         WaveformView(controller: _waveform),

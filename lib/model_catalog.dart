@@ -61,7 +61,9 @@ class ModelInfo {
   /// Whether the QNN (NPU) backend is available for this model on this
   /// device. ailia Speech needs a context binary for this SoC; the other
   /// models follow [showQnnMark].
-  bool get qnnAvailable => isSpeechToText
+  bool get qnnAvailable => isTextToSpeech
+      ? qnnSupported && voiceQnnSoc != null
+      : isSpeechToText
       ? qnnSupported && speechQnnSoc(id) != null
       : showQnnMark(
           qnnSupported: qnnSupported,
@@ -157,7 +159,9 @@ const List<ModelInfo> modelCatalog = [
   ModelInfo('gpt-sovits-v2pro-ja', 'GPT-SoVITS V2Pro JA/EN', 'Text To Speech',
       ModelInputKind.text,
       defaultInputText: 'こんにちは。今日はいい天気ですね。',
-      group: _gptSovitsGroup, groupDefault: true),
+      qnnSupported: true, group: _gptSovitsGroup, groupDefault: true),
+  ModelInfo('qwen3-tts', 'Qwen3-TTS Streaming', 'Text To Speech',
+      ModelInputKind.text, qnnSupported: true),
   ModelInfo(
       'gemma2', 'Gemma 2 2B', 'LLM', ModelInputKind.text,
       group: _llmGroup),

@@ -14,6 +14,7 @@ import ailia_tracker
 import ailia_voice
 import audioplayers_darwin
 import camera_macos
+import proxy_setting_macos
 import record_macos
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
@@ -26,5 +27,6 @@ func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   AiliaVoicePlugin.register(with: registry.registrar(forPlugin: "AiliaVoicePlugin"))
   AudioplayersDarwinPlugin.register(with: registry.registrar(forPlugin: "AudioplayersDarwinPlugin"))
   CameraMacosPlugin.register(with: registry.registrar(forPlugin: "CameraMacosPlugin"))
+  ProxySettingPlugin.register(with: registry.registrar(forPlugin: "ProxySettingPlugin"))
   RecordMacOsPlugin.register(with: registry.registrar(forPlugin: "RecordMacOsPlugin"))
 }
