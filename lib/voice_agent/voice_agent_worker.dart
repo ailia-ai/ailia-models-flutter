@@ -10,6 +10,8 @@ import 'package:ailia_speech/ailia_speech_model.dart';
 import 'package:ailia_voice/ailia_voice.dart' as voice_api;
 import 'package:ailia_voice/ailia_voice_model.dart';
 import 'package:ffi/ffi.dart';
+import 'package:wav/wav.dart';
+import '../text_to_speech/qwen_clip_buffer.dart';
 
 import '../large_language_model/qnn_model.dart';
 import '../text_to_speech/text_to_speech.dart';
@@ -170,6 +172,7 @@ void _runVoiceAgentWorker(SendPort events) {
   VoiceAgentSpeechTurn? speechTurn;
   _VoiceLlm? llm;
   AiliaVoiceModel? voice;
+  QwenClipBuffer? clips;
   final conversation = VoiceAgentConversation();
   var cancelled = false;
   var closing = false;
@@ -191,6 +194,22 @@ void _runVoiceAgentWorker(SendPort events) {
     final model = voice;
     voice = null;
     model?.close();
+  }
+
+  void readReference(Map command) {
+    if (command['referenceWav'] case final Uint8List bytes) {
+      final wav = Wav.read(bytes);
+      final pcm = Float64List(wav.channels.first.length * wav.channels.length);
+      int offset = 0;
+      for (int i = 0; i < wav.channels.first.length; i++) {
+        for (final channel in wav.channels) {
+          pcm[offset++] = channel[i];
+        }
+      }
+      command['reference'] = pcm;
+      command['channels'] = wav.channels.length;
+      command['rate'] = wav.samplesPerSecond;
+    }
   }
 
   Future<dynamic> execute(Map command) async {
@@ -317,11 +336,18 @@ void _runVoiceAgentWorker(SendPort events) {
         cancelled = false;
         check();
         if (voice != null) {
+          clips?.reset();
           voice!.streamingStart();
           return null;
         }
         final model = AiliaVoiceModel();
         try {
+          if (command['playbackDir'] case final String directory) {
+            clips = QwenClipBuffer(
+              directory,
+              waveformOnly: command['waveformOnly'] == true,
+            );
+          }
           final paths = (command['paths'] as List).cast<String>();
           final qnn = paths.length == 4;
           model.openQwen3TTSModel(
@@ -337,6 +363,7 @@ void _runVoiceAgentWorker(SendPort events) {
             command['env'] as int,
           );
           model.setLanguage('ja');
+          readReference(command);
           model.setReference(
             (command['reference'] as List).cast<double>(),
             command['rate'] as int,
@@ -357,6 +384,15 @@ void _runVoiceAgentWorker(SendPort events) {
         if (command['flush'] == true) voice!.streamingFlush();
         final result = voice!.streamingCompute();
         final audio = result.audio;
+        if (clips != null) {
+          return clips!.append(
+            audio.pcm,
+            audio.sampleRate,
+            audio.nChannels,
+            more: result.more,
+            flush: command['flush'] == true,
+          );
+        }
         return {
           'more': result.more,
           'pcm': Float64List.fromList(audio.pcm),
@@ -397,6 +433,7 @@ void _runVoiceAgentWorker(SendPort events) {
             '水をマレーシアから買わなくてはならない。',
             voice_api.AILIA_VOICE_G2P_TYPE_GPT_SOVITS_JA,
           );
+          readReference(command);
           model.setReference(
             (command['reference'] as List).cast<double>(),
             command['rate'] as int,

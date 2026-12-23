@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'package:wav/wav.dart';
+import 'package:ailia_models_flutter/text_to_speech/qwen_clip_buffer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ailia_models_flutter/model_catalog.dart';
 import 'package:ailia_models_flutter/voice_agent/voice_agent_audio.dart';
@@ -27,6 +30,42 @@ class ChunkWorker extends VoiceAgentWorker {
 }
 
 void main() {
+  test(
+    'worker prepares distinct stereo clips and sends only waveform peaks',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('qwen-wave-');
+      addTearDown(() => dir.delete(recursive: true));
+      final buffer = QwenClipBuffer(dir.path, waveformOnly: true);
+      final data = List<double>.generate(16000, (i) => i.isEven ? 0.25 : -0.5);
+      final first = await buffer.append(
+        data,
+        16000,
+        2,
+        more: true,
+        flush: true,
+      );
+      expect(first.containsKey('pcm'), isFalse);
+      expect(first['peaks'], List.filled(50, 0.5));
+      final pending = await buffer.append(
+        data,
+        16000,
+        2,
+        more: true,
+        flush: false,
+      );
+      expect(pending.containsKey('file'), isFalse);
+      final last = await buffer.append([], 0, 0, more: false, flush: false);
+      expect(last['file'], isNot(first['file']));
+      final wav = await Wav.readFile(last['file']);
+      expect(wav.channels.first, hasLength(8000));
+      expect(wav.channels.first.first, closeTo(0.25, 0.0001));
+      expect(wav.channels.last.first, closeTo(-0.5, 0.0001));
+      await buffer.append(data, 16000, 2, more: true, flush: true);
+      buffer.reset();
+      final empty = await buffer.append([], 0, 0, more: false, flush: true);
+      expect(empty.containsKey('file'), isFalse);
+    },
+  );
   test('Qwen follows the GPT-SoVITS group', () {
     final index = modelCatalog.indexWhere((m) => m.id == 'qwen3-tts');
     expect(modelCatalog[index - 1].id, 'gpt-sovits-v2pro-ja');

@@ -15,9 +15,8 @@ void main() {
       final worker = VoiceAgentWorker();
       await worker.start();
       addTearDown(worker.close);
-      final wav = Wav.read(
-        File('assets/reference_audio_girl.wav').readAsBytesSync(),
-      );
+      final cache = await Directory.systemTemp.createTemp('qwen-native-');
+      addTearDown(() => cache.delete(recursive: true));
       await worker.call('qwenStart', {
         'paths': [
           '$dir/qwen3_tts_encoder_0.6B.onnx',
@@ -26,18 +25,21 @@ void main() {
           package,
         ],
         'env': 0,
-        'rate': wav.samplesPerSecond,
-        'channels': wav.channels.length,
-        'reference': [
-          for (int i = 0; i < wav.channels.first.length; i++)
-            for (final c in wav.channels) c[i],
-        ],
+        'referenceWav': File(
+          'assets/reference_audio_girl.wav',
+        ).readAsBytesSync(),
+        'playbackDir': cache.path,
       });
       int samples = 0;
       Future<void> drain(Map<String, dynamic> args) async {
         while (true) {
           final result = await worker.call('qwenCompute', args);
-          samples += (result['pcm'] as List).length;
+          if (result['file'] != null) {
+            final wav = await Wav.readFile(result['file']);
+            final count = wav.channels.first.length * wav.channels.length;
+            expect(result['pcm'], hasLength(count));
+            samples += count;
+          }
           if (result['more'] != true) break;
           args = {};
         }
@@ -69,6 +71,7 @@ void main() {
         },
         play: (audio) async {
           expect(audio.pcm, isNotEmpty);
+          expect(File(audio.file!).existsSync(), isTrue);
           clips++;
           if (!played.isCompleted) played.complete();
         },

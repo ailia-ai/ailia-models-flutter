@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
-import 'package:wav/wav.dart';
 
 import '../audio_processing/whisper.dart';
 import '../large_language_model/qnn_model.dart';
@@ -147,23 +146,19 @@ class VoiceAgentController extends ChangeNotifier {
             ? qwenFiles(soc)
             : TextToSpeech().getModelList(type, soc: soc),
       );
-      final reference = Wav.read(
-        (await rootBundle.load(
-          'assets/reference_audio_girl.wav',
-        )).buffer.asUint8List(),
+      final reference = await rootBundle.load(
+        'assets/reference_audio_girl.wav',
       );
       _voiceArgs = {
-        if (_config.useQwen) 'paths': paths,
+        if (_config.useQwen) ...{'paths': paths, 'playbackDir': _cache!.path},
         'root': await getModelPath(''),
         'env': speechEngineEnvId(_config.voiceEnvId),
         'soc': soc,
         'type': type,
-        'rate': reference.samplesPerSecond,
-        'channels': reference.channels.length,
-        'reference': Float64List.fromList([
-          for (var i = 0; i < reference.channels.first.length; i++)
-            for (final channel in reference.channels) channel[i],
-        ]),
+        'referenceWav': reference.buffer.asUint8List(
+          reference.offsetInBytes,
+          reference.lengthInBytes,
+        ),
       };
     }
     _check();

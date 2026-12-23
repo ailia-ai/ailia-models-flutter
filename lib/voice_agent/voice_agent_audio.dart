@@ -12,12 +12,27 @@ import 'voice_agent_text.dart';
 import 'voice_agent_worker.dart';
 
 class VoiceAgentAudio {
-  VoiceAgentAudio(this.pcm, this.sampleRate, this.channels);
-  factory VoiceAgentAudio.fromMap(Map value) => VoiceAgentAudio(
-    Float64List.fromList((value['pcm'] as List).cast<double>()),
-    value['rate'] as int,
-    value['channels'] as int,
-  );
+  VoiceAgentAudio(
+    this.pcm,
+    this.sampleRate,
+    this.channels, {
+    this.file,
+    this.peaks,
+  });
+  factory VoiceAgentAudio.fromMap(Map value) {
+    final samples = value['pcm'] as List?;
+    return VoiceAgentAudio(
+      samples is Float64List
+          ? samples
+          : Float64List.fromList(samples?.cast<double>() ?? const []),
+      value['rate'] as int,
+      value['channels'] as int,
+      file: value['file'] as String?,
+      peaks: (value['peaks'] as List?)?.cast<double>(),
+    );
+  }
+  final String? file;
+  final List<double>? peaks;
   final Float64List pcm;
   final int sampleRate;
   final int channels;
@@ -31,16 +46,6 @@ Stream<VoiceAgentAudio> qwenAudio(
   void Function(String)? onDelta,
   Duration delay = Duration.zero,
 }) async* {
-  final samples = <double>[];
-  int rate = 0, channels = 0;
-  bool first = true;
-  VoiceAgentAudio takeAudio() {
-    final clip = VoiceAgentAudio(Float64List.fromList(samples), rate, channels);
-    samples.clear();
-    first = false;
-    return clip;
-  }
-
   for (final sentence in utterances(text)) {
     for (final delta in <String?>[...textDeltas(sentence), null]) {
       if (stopped()) return;
@@ -52,14 +57,9 @@ Stream<VoiceAgentAudio> qwenAudio(
         final result = await worker.call('qwenCompute', args) as Map;
         if (stopped()) return;
         args = {};
-        final pcm = result['pcm'] as List;
-        if (pcm.isNotEmpty) {
-          rate = result['rate'] as int;
-          channels = result['channels'] as int;
-          samples.addAll(pcm.cast<double>());
-          if (samples.length >= rate * channels * (first ? 0.32 : 1.2)) {
-            yield takeAudio();
-          }
+        if (result['file'] != null ||
+            (result['pcm'] as List?)?.isNotEmpty == true) {
+          yield VoiceAgentAudio.fromMap(result);
         }
         if (result['more'] != true) break;
       }
@@ -67,7 +67,6 @@ Stream<VoiceAgentAudio> qwenAudio(
         await Future<void>.delayed(delay);
       }
     }
-    if (samples.isNotEmpty) yield takeAudio();
   }
 }
 
@@ -98,19 +97,22 @@ class VoiceAgentPlayer {
     void Function(List<double>) waveform,
   ) async {
     final generation = _generation;
-    final count = audio.pcm.length ~/ audio.channels;
-    final channels = List.generate(
-      audio.channels,
-      (channel) => Float64List.fromList([
-        for (var i = 0; i < count; i++) audio.pcm[i * audio.channels + channel],
-      ]),
-    );
-    final file = File('${cache.path}/playback.wav');
-    await Wav(
-      channels,
-      audio.sampleRate,
-      WavFormat.pcm16bit,
-    ).writeFile(file.path);
+    final file = File(audio.file ?? '${cache.path}/playback.wav');
+    if (audio.file == null) {
+      final count = audio.pcm.length ~/ audio.channels;
+      final channels = List.generate(
+        audio.channels,
+        (channel) => Float64List.fromList([
+          for (var i = 0; i < count; i++)
+            audio.pcm[i * audio.channels + channel],
+        ]),
+      );
+      await Wav(
+        channels,
+        audio.sampleRate,
+        WavFormat.pcm16bit,
+      ).writeFile(file.path);
+    }
     if (generation != _generation) throw const VoiceAgentCancelled();
     final done = Completer<void>();
     _playback = done;
