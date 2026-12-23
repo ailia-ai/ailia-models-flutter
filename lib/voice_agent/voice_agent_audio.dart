@@ -69,8 +69,6 @@ class VoiceAgentPlayer {
   }
   final _player = AudioPlayer();
   Completer<void>? _playback;
-  DateTime? _stoppedAt;
-  VoiceAgentAudio? lastTail;
   int _generation = 0;
   PcmOutput? _output;
 
@@ -84,20 +82,6 @@ class VoiceAgentPlayer {
       },
     );
     await output.add(audio.pcm, audio.sampleRate, audio.channels);
-    final n = audio.sampleRate * audio.channels * 400 ~/ 1000;
-    final previous = lastTail;
-    final keep =
-        previous != null &&
-            previous.channels == audio.channels &&
-            previous.sampleRate == audio.sampleRate
-        ? min(previous.pcm.length, max(0, n - audio.pcm.length))
-        : 0;
-    final tail = Float64List(keep + min(n, audio.pcm.length));
-    if (keep > 0) {
-      tail.setRange(0, keep, previous!.pcm, previous.pcm.length - keep);
-    }
-    tail.setRange(keep, tail.length, audio.pcm, max(0, audio.pcm.length - n));
-    lastTail = VoiceAgentAudio(tail, audio.sampleRate, audio.channels);
   }
 
   Future<void> finishStream() async {
@@ -107,18 +91,9 @@ class VoiceAgentPlayer {
       await output.finish();
     } finally {
       await output.close();
-      _stoppedAt = DateTime.now();
       if (identical(_output, output)) _output = null;
     }
   }
-
-  int get remainingSettleMs => max(
-    0,
-    400 -
-        (_stoppedAt == null
-            ? 400
-            : DateTime.now().difference(_stoppedAt!).inMilliseconds),
-  );
 
   Future<void> play(
     VoiceAgentAudio audio,
@@ -167,17 +142,7 @@ class VoiceAgentPlayer {
         throw const VoiceAgentCancelled();
       }
       await done.future;
-      final tailLength = min(
-        audio.pcm.length,
-        audio.sampleRate * audio.channels * 400 ~/ 1000,
-      );
-      lastTail = VoiceAgentAudio(
-        Float64List.fromList(audio.pcm.sublist(audio.pcm.length - tailLength)),
-        audio.sampleRate,
-        audio.channels,
-      );
     } finally {
-      _stoppedAt = DateTime.now();
       _playback = null;
       await completion.cancel();
       await position.cancel();
@@ -192,7 +157,6 @@ class VoiceAgentPlayer {
     _output = null;
     await output?.close();
     await _player.stop();
-    _stoppedAt = DateTime.now();
     if (_playback != null && !_playback!.isCompleted) _playback!.complete();
   }
 

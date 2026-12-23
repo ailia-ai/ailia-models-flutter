@@ -2,6 +2,7 @@ import '../large_language_model/qnn_model.dart';
 
 enum VoiceAgentState {
   preparing('モデルを準備しています'),
+  openingMic('マイクを準備しています'),
   listening('音声入力を待っています'),
   synthesizingQuery('テストクエリの音声を合成しています'),
   waitingQuery('次のテスト音声を待っています'),

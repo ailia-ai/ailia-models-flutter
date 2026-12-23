@@ -1,13 +1,21 @@
-import 'dart:math';
+import 'dart:typed_data';
 
-/// Exclude only the known playback settling interval. Quiet speech is preserved.
-class VoiceAgentInputGate {
-  VoiceAgentInputGate(this.remaining);
-  int remaining;
-  List<double> accept(List<double> audio) {
-    final count = min(remaining, audio.length);
-    remaining -= count;
-    return audio.sublist(count);
+/// One decoder per mic stream. Preserve every complete PCM16 sample even
+/// when a platform buffer splits a sample or playback just finished.
+class VoiceAgentMicInput {
+  int? _pendingByte;
+
+  Float64List decode(Uint8List bytes) {
+    final all = _pendingByte == null
+        ? bytes
+        : Uint8List.fromList([_pendingByte!, ...bytes]);
+    _pendingByte = all.length.isOdd ? all.last : null;
+    final data = ByteData.sublistView(all);
+    final pcm = Float64List(all.length ~/ 2);
+    for (var i = 0; i < pcm.length; i++) {
+      pcm[i] = data.getInt16(i * 2, Endian.little) / 32768;
+    }
+    return pcm;
   }
 }
 

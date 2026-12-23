@@ -286,9 +286,8 @@ class VoiceAgentController extends ChangeNotifier {
     _check(turn);
     final mic = StreamController<Float64List>();
     _mic = mic;
-    _state(VoiceAgentState.listening);
-    var skip = _player!.remainingSettleMs * 16;
-    int? pendingByte;
+    _state(VoiceAgentState.openingMic);
+    final decoder = VoiceAgentMicInput();
     final opening = recorder.startStream(
       const RecordConfig(
         encoder: AudioEncoder.pcm16bits,
@@ -303,25 +302,14 @@ class VoiceAgentController extends ChangeNotifier {
     _micSubscription = stream.listen(
       (bytes) {
         if (turn != _turn || _stopping || mic.isClosed) return;
-        // Stream boundaries need not align with 16-bit PCM samples.
-        final all = pendingByte == null
-            ? bytes
-            : Uint8List.fromList([pendingByte!, ...bytes]);
-        pendingByte = all.length.isOdd ? all.last : null;
-        final data = ByteData.sublistView(all);
-        final pcm = Float64List(all.length ~/ 2);
-        for (var i = 0; i < pcm.length; i++) {
-          pcm[i] = data.getInt16(i * 2, Endian.little) / 32768;
+        final pcm = decoder.decode(bytes);
+        if (pcm.isEmpty) return;
+        mic.add(pcm);
+        _waveform(pcm);
+        if (!canSend) {
+          canSend = true;
+          _state(VoiceAgentState.listening);
         }
-        final drop = min(skip, pcm.length);
-        skip -= drop;
-        final accepted = pcm.sublist(drop);
-        if (accepted.isEmpty) return;
-        final enableSend = !canSend;
-        canSend = true;
-        _waveform(accepted);
-        if (enableSend) _notify();
-        mic.add(accepted);
       },
       onError: (Object error) {
         if (!mic.isClosed) mic.addError(error);
@@ -410,18 +398,15 @@ class VoiceAgentController extends ChangeNotifier {
 
   Future<String> _query(String query, int turn) async {
     _state(VoiceAgentState.synthesizingQuery);
-    final previous = _player!.lastTail;
-    late VoiceAgentInputGate gate;
     int valuesPerSecond = 0;
     bool buffered = false;
     late VoiceAgentAudio audio;
 
     Future<bool> feed(List<double> pcm) async {
       _check(turn);
-      final accepted = gate.accept(pcm);
-      return accepted.isNotEmpty &&
+      return pcm.isNotEmpty &&
           await _models!.call('push', {
-                'pcm': accepted,
+                'pcm': pcm,
                 'rate': audio.sampleRate,
                 'channels': audio.channels,
               }) ==
@@ -435,18 +420,6 @@ class VoiceAgentController extends ChangeNotifier {
         _state(VoiceAgentState.waitingQuery);
         await _openSpeech(turn);
         valuesPerSecond = audio.sampleRate * audio.channels;
-        gate = VoiceAgentInputGate(valuesPerSecond * 400 ~/ 1000);
-        // The same gate as microphone capture excludes 400 ms of playback tail.
-        final tail = Float64List(gate.remaining);
-        if (previous?.sampleRate == audio.sampleRate &&
-            previous?.channels == audio.channels) {
-          tail.setRange(
-            0,
-            min(tail.length, previous!.pcm.length),
-            previous.pcm,
-          );
-        }
-        if (await feed(tail)) throw StateError('再生音の末尾が新しい発話として検出されました');
         if (await feed(Float64List(valuesPerSecond * 12 ~/ 10))) {
           throw StateError('無音が発話として検出されました');
         }
