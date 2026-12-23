@@ -14,6 +14,7 @@ import '../audio_processing/whisper.dart';
 import '../large_language_model/qnn_model.dart';
 import '../large_language_model/qnn_runtime.dart';
 import '../text_to_speech/text_to_speech.dart';
+import '../text_to_speech/qwen_stream.dart';
 import '../utils/download_model.dart';
 import '../utils/qnn_env.dart';
 import 'voice_agent_audio.dart';
@@ -144,13 +145,18 @@ class VoiceAgentController extends ChangeNotifier {
       final type = soc == null
           ? TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_DISTILL_BASE_JA
           : TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_JA;
-      await _download(TextToSpeech().getModelList(type, soc: soc));
+      final paths = await _download(
+        _config.useQwen
+            ? qwenFiles(soc)
+            : TextToSpeech().getModelList(type, soc: soc),
+      );
       final reference = Wav.read(
         (await rootBundle.load(
           'assets/reference_audio_girl.wav',
         )).buffer.asUint8List(),
       );
       _voiceArgs = {
+        if (_config.useQwen) 'paths': paths,
         'root': await getModelPath(''),
         'env': speechEngineEnvId(_config.voiceEnvId),
         'soc': soc,
@@ -406,19 +412,12 @@ class VoiceAgentController extends ChangeNotifier {
 
   Future<String> _query(String query, int turn) async {
     _state(VoiceAgentState.synthesizingQuery);
-    // The voice model stays open across turns and is released with the
-    // session.
-    await _voice!.call('voiceOpen', _voiceArgs);
-    _check(turn);
-    final audio = VoiceAgentAudio.fromMap(
-      await _voice!.call('synthesize', {'text': query}) as Map,
-    );
-    _check(turn);
-    _state(VoiceAgentState.waitingQuery);
-    await _openSpeech(turn);
     final previous = _player!.lastTail;
-    final valuesPerSecond = audio.sampleRate * audio.channels;
-    final gate = VoiceAgentInputGate(valuesPerSecond * 400 ~/ 1000);
+    late VoiceAgentInputGate gate;
+    int valuesPerSecond = 0;
+    bool buffered = false;
+    late VoiceAgentAudio audio;
+
     Future<bool> feed(List<double> pcm) async {
       _check(turn);
       final accepted = gate.accept(pcm);
@@ -431,27 +430,64 @@ class VoiceAgentController extends ChangeNotifier {
               true;
     }
 
-    // The same gate as microphone capture excludes 400 ms of playback tail.
-    final tail = Float64List(gate.remaining);
-    if (previous?.sampleRate == audio.sampleRate &&
-        previous?.channels == audio.channels) {
-      tail.setRange(0, min(tail.length, previous!.pcm.length), previous.pcm);
-    }
-    if (await feed(tail)) throw StateError('再生音の末尾が新しい発話として検出されました');
-    if (await feed(Float64List(valuesPerSecond * 12 ~/ 10))) {
-      throw StateError('無音が発話として検出されました');
-    }
-    // Query text never reaches Gemma: feed the synthesized PCM through Silero.
-    await _play(audio, turn, VoiceAgentState.playingQuery);
-    var buffered = false;
-    for (
-      var i = 0;
-      i < audio.pcm.length && !buffered;
-      i += valuesPerSecond ~/ 10
-    ) {
+    Future<void> playQuery(VoiceAgentAudio clip) async {
       _check(turn);
-      buffered = await feed(
-        audio.pcm.sublist(i, min(audio.pcm.length, i + valuesPerSecond ~/ 10)),
+      audio = clip;
+      if (valuesPerSecond == 0) {
+        _state(VoiceAgentState.waitingQuery);
+        await _openSpeech(turn);
+        valuesPerSecond = audio.sampleRate * audio.channels;
+        gate = VoiceAgentInputGate(valuesPerSecond * 400 ~/ 1000);
+        // The same gate as microphone capture excludes 400 ms of playback tail.
+        final tail = Float64List(gate.remaining);
+        if (previous?.sampleRate == audio.sampleRate &&
+            previous?.channels == audio.channels) {
+          tail.setRange(
+            0,
+            min(tail.length, previous!.pcm.length),
+            previous.pcm,
+          );
+        }
+        if (await feed(tail)) throw StateError('再生音の末尾が新しい発話として検出されました');
+        if (await feed(Float64List(valuesPerSecond * 12 ~/ 10))) {
+          throw StateError('無音が発話として検出されました');
+        }
+      }
+      // Query text never reaches Gemma: feed the synthesized PCM through Silero.
+      await _play(audio, turn, VoiceAgentState.playingQuery);
+      for (
+        var i = 0;
+        i < audio.pcm.length && !buffered;
+        i += valuesPerSecond ~/ 10
+      ) {
+        _check(turn);
+        buffered = await feed(
+          audio.pcm.sublist(
+            i,
+            min(audio.pcm.length, i + valuesPerSecond ~/ 10),
+          ),
+        );
+      }
+    }
+
+    if (_config.useQwen) {
+      final queue = _speechQueue = _createQueue(turn, playQuery);
+      queue.update(query, complete: true);
+      try {
+        await queue.finish();
+      } finally {
+        await queue.close();
+        _speechQueue = null;
+      }
+      _check(turn);
+      if (valuesPerSecond == 0) throw StateError('音声が生成されませんでした');
+    } else {
+      await _voice!.call('voiceOpen', _voiceArgs);
+      _check(turn);
+      await playQuery(
+        VoiceAgentAudio.fromMap(
+          await _voice!.call('synthesize', {'text': query}) as Map,
+        ),
       );
     }
     for (var i = 0; i < 20 && !buffered; i++) {
@@ -462,6 +498,23 @@ class VoiceAgentController extends ChangeNotifier {
     return _recognize(turn);
   }
 
+  VoiceAgentSpeechQueue _createQueue(
+    int turn,
+    Future<void> Function(VoiceAgentAudio) play,
+  ) => VoiceAgentSpeechQueue(
+    worker: _voice!,
+    useQwen: _config.useQwen,
+    open: () async {
+      _check(turn);
+      await _voice!.call(
+        _config.useQwen ? 'qwenStart' : 'voiceOpen',
+        _voiceArgs,
+      );
+    },
+    play: play,
+    stopPlayback: _player!.stop,
+  );
+
   Future<void> _respond(String utterance, int turn) async {
     output = '';
     _state(VoiceAgentState.thinking);
@@ -470,18 +523,10 @@ class VoiceAgentController extends ChangeNotifier {
     // while Gemma is still generating.
     var generating = true;
     if (_config.speechOutput) {
-      _speechQueue = VoiceAgentSpeechQueue(
-        worker: _voice!,
-        open: () async {
-          await _voice!.call('voiceOpen', _voiceArgs);
-          _check(turn);
-        },
-        play: (audio) async {
-          await _play(audio, turn, VoiceAgentState.speaking);
-          if (generating) _state(VoiceAgentState.thinking);
-        },
-        stopPlayback: _player!.stop,
-      );
+      _speechQueue = _createQueue(turn, (audio) async {
+        await _play(audio, turn, VoiceAgentState.speaking);
+        if (generating) _state(VoiceAgentState.thinking);
+      });
     }
     final String answer;
     try {

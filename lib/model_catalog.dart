@@ -142,8 +142,6 @@ const List<ModelInfo> modelCatalog = [
       ModelInputKind.text,
       defaultInputText: 'こんにちは世界。',
       group: _fugumtGroup),
-  ModelInfo('qwen3-tts', 'Qwen3-TTS Streaming', 'Text To Speech',
-      ModelInputKind.text, qnnSupported: true),
   ModelInfo('tacotron2', 'Tacotron2', 'Text To Speech', ModelInputKind.text,
       defaultInputText: 'Hello world.'),
   ModelInfo(
@@ -162,6 +160,8 @@ const List<ModelInfo> modelCatalog = [
       ModelInputKind.text,
       defaultInputText: 'こんにちは。今日はいい天気ですね。',
       qnnSupported: true, group: _gptSovitsGroup, groupDefault: true),
+  ModelInfo('qwen3-tts', 'Qwen3-TTS Streaming', 'Text To Speech',
+      ModelInputKind.text, qnnSupported: true),
   ModelInfo(
       'gemma2', 'Gemma 2 2B', 'LLM', ModelInputKind.text,
       group: _llmGroup),

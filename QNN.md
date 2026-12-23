@@ -9,13 +9,13 @@ for the other models is not included in this release.
 On SC8380XP and QCS6490, select HTP (QNN) for GPT-SoVITS V2 Pro
 or Qwen3-TTS Streaming. The app downloads the matching INT16 package
 from the model's qnn/v1.7.0 folder. The reference encoder uses the CPU.
-Voice Agent uses GPT-SoVITS V2 Pro Normal on HTP and Distill Base on CPU.
+Voice Agent offers GPT-SoVITS V2 Pro (Normal on HTP, Distill Base on CPU)
+or Qwen3-TTS Streaming for both replies and synthesized test queries.
 The Voice 1.7.0 plugin bundles ailia_voice_qnn.dll. Use the QAIRT setup below.
 
-In Qwen3-TTS Streaming, paste Japanese text and select 長文を自動送信,
-or select 追加入力を開始 and use 追加送信 while audio plays. 入力終了
-submits the remaining field and closes input. The demo flushes each sentence,
-manual submission or 80-character segment to start playback promptly. 停止 cancels playback.
+In Qwen3-TTS Streaming, choose a preset or enter Japanese text. Press Run
+to start playback and Stop to cancel. The demo flushes each sentence or
+80-character segment to start playback promptly.
 The demo sends up to eight characters per step with a 100 ms pause after
 processing each step. Playback uses short sequential WAV clips.
 

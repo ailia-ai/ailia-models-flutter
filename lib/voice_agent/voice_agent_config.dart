@@ -32,6 +32,8 @@ enum VoiceAgentState {
   };
 }
 
+enum VoiceEngine { gptSoVits, qwen3Tts }
+
 class VoiceAgentConfig {
   const VoiceAgentConfig({
     this.speechModel = 'whisper_medium',
@@ -40,6 +42,7 @@ class VoiceAgentConfig {
     required this.voiceEnvId,
     required this.llmBackend,
     bool? mtp,
+    this.voiceEngine = VoiceEngine.gptSoVits,
     this.speechOutput = true,
     this.testMode = false,
     this.queries = const [],
@@ -54,6 +57,8 @@ class VoiceAgentConfig {
   final int voiceEnvId;
   final String llmBackend;
   final bool mtp;
+  final VoiceEngine voiceEngine;
+  bool get useQwen => voiceEngine == VoiceEngine.qwen3Tts;
   final bool speechOutput;
   final bool testMode;
   final List<String> queries;

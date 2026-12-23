@@ -46,6 +46,7 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
   String _llmModel = 'gemma4-e2b';
   String _llmBackend = 'CPU';
   int _speechEnv = 0;
+  VoiceEngine _voiceEngine = VoiceEngine.gptSoVits;
   int _voiceEnv = 0;
   bool _speechOutput = true;
   bool _testMode = false;
@@ -156,6 +157,7 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
           llmModel: _llmModel,
           speechEnvId: _speechEnv,
           voiceEnvId: _voiceEnv,
+          voiceEngine: _voiceEngine,
           llmBackend: _llmBackend,
           mtp: _mtp[_llmModel]! && mtpAvailable(_llmModel, _llmBackend),
           speechOutput: _speechOutput,
@@ -220,7 +222,9 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            const Text('Whisper → Gemma 4 → GPT-SoVITS V2-Pro Distill Base'),
+            Text(
+              'Whisper → Gemma 4 → ${_voiceEngine == VoiceEngine.qwen3Tts ? 'Qwen3-TTS' : 'GPT-SoVITS'}',
+            ),
             const SizedBox(height: 16),
             _select(
               '音声認識モデル',
@@ -249,8 +253,7 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
               (v) {
                 _llmModel = v;
                 if (!llmBackends.contains(_llmBackend)) {
-                  if (voiceQnnSoc != null) _voiceEnv = speechQnnEnvId;
-      _llmBackend = llmBackends.firstWhere(
+                  _llmBackend = llmBackends.firstWhere(
                     (b) => b == 'CPU',
                     orElse: () => llmBackends.first,
                   );
@@ -274,6 +277,16 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
               title: const Text('応答の音声合成'),
               value: _speechOutput,
               onChanged: (v) => setState(() => _speechOutput = v),
+            ),
+            _select(
+              '音声合成モデル',
+              _voiceEngine,
+              const {
+                VoiceEngine.gptSoVits: 'GPT-SoVITS V2 Pro',
+                VoiceEngine.qwen3Tts: 'Qwen3-TTS Streaming',
+              },
+              (v) => _voiceEngine = v,
+              enabled: _speechOutput || _testMode,
             ),
             _env(
               '音声合成バックエンド',
@@ -316,7 +329,11 @@ class _VoiceAgentDemoPageState extends State<VoiceAgentDemoPage>
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('テスト：GPT-SoVITS合成音声'),
+              title: Text(
+                _voiceEngine == VoiceEngine.qwen3Tts
+                    ? 'テスト：Qwen3-TTS合成音声'
+                    : 'テスト：GPT-SoVITS合成音声',
+              ),
               subtitle: const Text('マイクを使わず、1行に1件のクエリを音声認識します'),
               value: _testMode,
               onChanged: (v) => setState(() => _testMode = v),

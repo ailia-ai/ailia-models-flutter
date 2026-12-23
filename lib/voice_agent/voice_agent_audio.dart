@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:wav/wav.dart';
 
+import '../text_to_speech/qwen_stream.dart';
 import 'voice_agent_config.dart';
 import 'voice_agent_text.dart';
 import 'voice_agent_worker.dart';
@@ -20,6 +21,54 @@ class VoiceAgentAudio {
   final Float64List pcm;
   final int sampleRate;
   final int channels;
+}
+
+/// Drain each SDK step before pushing more input. Flush short sentences too.
+Stream<VoiceAgentAudio> qwenAudio(
+  VoiceAgentWorker worker,
+  String text, {
+  required bool Function() stopped,
+  void Function(String)? onDelta,
+  Duration delay = Duration.zero,
+}) async* {
+  final samples = <double>[];
+  int rate = 0, channels = 0;
+  bool first = true;
+  VoiceAgentAudio takeAudio() {
+    final clip = VoiceAgentAudio(Float64List.fromList(samples), rate, channels);
+    samples.clear();
+    first = false;
+    return clip;
+  }
+
+  for (final sentence in utterances(text)) {
+    for (final delta in <String?>[...textDeltas(sentence), null]) {
+      if (stopped()) return;
+      if (delta != null) onDelta?.call(delta);
+      var args = <String, dynamic>{
+        if (delta == null) 'flush': true else 'delta': delta,
+      };
+      while (!stopped()) {
+        final result = await worker.call('qwenCompute', args) as Map;
+        if (stopped()) return;
+        args = {};
+        final pcm = result['pcm'] as List;
+        if (pcm.isNotEmpty) {
+          rate = result['rate'] as int;
+          channels = result['channels'] as int;
+          samples.addAll(pcm.cast<double>());
+          if (samples.length >= rate * channels * (first ? 0.32 : 1.2)) {
+            yield takeAudio();
+          }
+        }
+        if (result['more'] != true) break;
+      }
+      if (delta != null && delay > Duration.zero) {
+        await Future<void>.delayed(delay);
+      }
+    }
+    if (samples.isNotEmpty) yield takeAudio();
+  }
 }
 
 class VoiceAgentPlayer {
@@ -128,6 +177,7 @@ class VoiceAgentPlayer {
 class VoiceAgentSpeechQueue {
   VoiceAgentSpeechQueue({
     required this.worker,
+    this.useQwen = false,
     required this.open,
     required this.play,
     required this.stopPlayback,
@@ -137,6 +187,7 @@ class VoiceAgentSpeechQueue {
     _consumer = _consume();
   }
   final VoiceAgentWorker worker;
+  final bool useQwen;
   final Future<void> Function() open;
   final Future<void> Function(VoiceAgentAudio) play;
   final Future<void> Function() stopPlayback;
@@ -172,6 +223,14 @@ class VoiceAgentSpeechQueue {
     unawaited(_phrases.close());
   }
 
+  Future<void> _waitForSpace() async {
+    while (_queuedClips >= 2 && !_stopped) {
+      final space = Completer<void>();
+      _waiting.add(space);
+      await space.future;
+    }
+  }
+
   Future<void> _produce() async {
     var listening = false;
     try {
@@ -179,12 +238,21 @@ class VoiceAgentSpeechQueue {
       listening = true;
       await for (final phrase in _phrases.stream) {
         if (_stopped) break;
-        while (_queuedClips >= 2 && !_stopped) {
-          final space = Completer<void>();
-          _waiting.add(space);
-          await space.future;
-        }
+        await _waitForSpace();
         if (_stopped) break;
+        if (useQwen) {
+          await for (final clip in qwenAudio(
+            worker,
+            phrase,
+            stopped: () => _stopped,
+          )) {
+            await _waitForSpace();
+            if (_stopped) break;
+            _queuedClips++;
+            _clips.add(clip);
+          }
+          continue;
+        }
         final audio = await worker.call('synthesize', {'text': phrase});
         if (_stopped) break;
         _queuedClips++;
@@ -193,6 +261,13 @@ class VoiceAgentSpeechQueue {
     } catch (error) {
       _failed(error);
     } finally {
+      if (useQwen && listening) {
+        try {
+          await worker.call('qwenEnd');
+        } catch (error) {
+          _failed(error);
+        }
+      }
       // A failed open must still have a listener to let close() complete.
       if (!listening) {
         unawaited(_phrases.stream.drain<void>());

@@ -314,27 +314,55 @@ void _runVoiceAgentWorker(SendPort events) {
           model.close();
         }
       case 'qwenStart':
+        cancelled = false;
+        check();
+        if (voice != null) {
+          voice!.streamingStart();
+          return null;
+        }
         final model = AiliaVoiceModel();
-        voice = model;
-        final paths = (command['paths'] as List).cast<String>();
-        final qnn = paths.length == 4;
-        model.openQwen3TTSModel(paths[0], qnn ? null : paths[3],
-          qnn ? null : paths[4], qnn ? null : paths[5], null,
-          qnn ? null : paths[6], paths.last, paths[1], paths[2], command['env'] as int);
-        model.setLanguage('ja');
-        model.setReference((command['reference'] as List).cast<double>(),
-          command['rate'] as int, command['channels'] as int,
-          '水をマレーシアから買わなくてはならない。');
-        model.streamingStart();
+        try {
+          final paths = (command['paths'] as List).cast<String>();
+          final qnn = paths.length == 4;
+          model.openQwen3TTSModel(
+            paths[0],
+            qnn ? null : paths[3],
+            qnn ? null : paths[4],
+            qnn ? null : paths[5],
+            null,
+            qnn ? null : paths[6],
+            paths.last,
+            paths[1],
+            paths[2],
+            command['env'] as int,
+          );
+          model.setLanguage('ja');
+          model.setReference(
+            (command['reference'] as List).cast<double>(),
+            command['rate'] as int,
+            command['channels'] as int,
+            '水をマレーシアから買わなくてはならない。',
+          );
+          model.streamingStart();
+          voice = model;
+        } catch (_) {
+          model.close();
+          rethrow;
+        }
         return null;
       case 'qwenCompute':
+        check();
         final delta = command['delta'] as String?;
         if (delta != null) voice!.streamingPushText(delta);
         if (command['flush'] == true) voice!.streamingFlush();
         final result = voice!.streamingCompute();
         final audio = result.audio;
-        return {'more': result.more, 'pcm': Float64List.fromList(audio.pcm),
-          'rate': audio.sampleRate, 'channels': audio.nChannels};
+        return {
+          'more': result.more,
+          'pcm': Float64List.fromList(audio.pcm),
+          'rate': audio.sampleRate,
+          'channels': audio.nChannels,
+        };
       case 'qwenEnd':
         voice!.streamingEnd();
         return null;
@@ -350,7 +378,11 @@ void _runVoiceAgentWorker(SendPort events) {
         try {
           final root = command['root'] as String;
           TextToSpeech.openVoice(
-            model, root, command['type'] as int? ?? TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_DISTILL_BASE_JA, command['soc'] as String?,
+            model,
+            root,
+            command['type'] as int? ??
+                TextToSpeech.MODEL_TYPE_GPT_SOVITS_V2_PRO_DISTILL_BASE_JA,
+            command['soc'] as String?,
             command['env'] as int,
           );
           model.openDictionary(

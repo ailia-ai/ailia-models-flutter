@@ -49,6 +49,25 @@ void main() {
     agent = FakeAgent();
   });
 
+  testWidgets('Qwen3-TTS selection is passed to the agent', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(page());
+    await tester.tap(find.text('GPT-SoVITS V2 Pro'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Qwen3-TTS Streaming').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('テスト：Qwen3-TTS合成音声'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('開始'));
+    await tester.pump();
+    expect(agent.config!.useQwen, isTrue);
+    expect(agent.config!.testMode, isTrue);
+    expect(agent.config!.speechOutput, isTrue);
+  });
+
   testWidgets('setup remembers MTP separately for E2B and E4B', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
@@ -91,11 +110,14 @@ void main() {
       await tester.ensureVisible(find.text('応答の音声合成'));
       await tester.tap(find.text('応答の音声合成'));
       await tester.pumpAndSettle();
-      DropdownButtonFormField<int> voice() =>
-          tester.widget(find.byWidgetPredicate((widget) =>
+      DropdownButtonFormField<int> voice() => tester.widget(
+        find.byWidgetPredicate(
+          (widget) =>
               widget is DropdownButtonFormField<int> &&
               widget.key is ValueKey<String> &&
-              (widget.key as ValueKey<String>).value.startsWith('音声合成バックエンド:')));
+              (widget.key as ValueKey<String>).value.startsWith('音声合成バックエンド:'),
+        ),
+      );
       expect(voice().onChanged, isNull);
       await tester.ensureVisible(find.text('テスト：GPT-SoVITS合成音声'));
       await tester.tap(find.text('テスト：GPT-SoVITS合成音声'));
