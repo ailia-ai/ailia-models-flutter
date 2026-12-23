@@ -43,8 +43,7 @@ class VoiceAgentController extends ChangeNotifier {
   AudioRecorder? _recorder;
   Future<Stream<Uint8List>>? _micOpening;
   Future<void>? _micStopping;
-  StreamSubscription<Uint8List>? _micSubscription;
-  StreamController<Float64List>? _mic;
+  VoiceAgentMicSession? _mic;
   Directory? _cache;
   VoiceAgentSpeechQueue? _speechQueue;
   Future<void>? _task;
@@ -207,7 +206,6 @@ class VoiceAgentController extends ChangeNotifier {
           _speechQueue = null;
           if (queue != null) await queue.close();
           canSend = false;
-          await _stopMic();
         }
       }
     } on VoiceAgentCancelled {
@@ -276,18 +274,14 @@ class VoiceAgentController extends ChangeNotifier {
     return text;
   }
 
-  Future<String> _listen(int turn) async {
-    _check(turn);
+  Future<void> _openMic(int turn) async {
+    _state(VoiceAgentState.openingMic);
     final recorder = AudioRecorder();
     _recorder = recorder;
     if (!await recorder.hasPermission()) {
       throw StateError('マイクへのアクセスが許可されていません');
     }
     _check(turn);
-    final mic = StreamController<Float64List>();
-    _mic = mic;
-    _state(VoiceAgentState.openingMic);
-    final decoder = VoiceAgentMicInput();
     final opening = recorder.startStream(
       const RecordConfig(
         encoder: AudioEncoder.pcm16bits,
@@ -299,52 +293,51 @@ class VoiceAgentController extends ChangeNotifier {
     final stream = await opening;
     _micOpening = null;
     _check(turn);
-    _micSubscription = stream.listen(
-      (bytes) {
-        if (turn != _turn || _stopping || mic.isClosed) return;
-        final pcm = decoder.decode(bytes);
-        if (pcm.isEmpty) return;
-        mic.add(pcm);
-        _waveform(pcm);
-        if (!canSend) {
-          canSend = true;
-          _state(VoiceAgentState.listening);
-        }
-      },
-      onError: (Object error) {
-        if (!mic.isClosed) mic.addError(error);
-      },
-      onDone: () {
-        if (!mic.isClosed) unawaited(mic.close());
-      },
-    );
+    _mic = VoiceAgentMicSession(stream, (pcm) {
+      if (_stopping || _disposed) return;
+      _waveform(pcm);
+      if (!canSend) {
+        canSend = true;
+        _state(VoiceAgentState.listening);
+      }
+    });
+  }
+
+  Future<String> _listen(int turn) async {
+    _check(turn);
+    if (_mic == null) await _openMic(turn);
+    _check(turn);
+    final mic = _mic!;
+    final inputStream = mic.begin();
     // Capture queues while Whisper initializes. There is no length limit:
     // the turn ends when VAD detects the end of the utterance or on send().
     var consuming = false;
     try {
       await _openSpeech(turn);
       consuming = true;
-      await for (final pcm in mic.stream) {
+      await for (final pcm in inputStream) {
         _check(turn);
         if (await _models!.call('push', {'pcm': pcm, 'rate': 16000}) == true) {
           break;
         }
       }
       _check(turn);
-      await _stopMic();
-      return await _recognize(turn);
+      canSend = false;
     } finally {
       // Opening can fail before the stream receives a listener.
-      if (!consuming) unawaited(mic.stream.drain<void>());
-      await _stopMic();
+      if (!consuming) {
+        unawaited(inputStream.drain<void>().catchError((Object _) {}));
+      }
+      mic.end();
     }
+    return _recognize(turn);
   }
 
   Future<void> send() async {
     if (state != VoiceAgentState.listening || !canSend) return;
     canSend = false;
     _state(VoiceAgentState.submitting);
-    await _stopMic();
+    _mic?.end();
   }
 
   Future<void> _stopMic() => _micStopping ??= _closeMic().whenComplete(() {
@@ -354,10 +347,7 @@ class VoiceAgentController extends ChangeNotifier {
   Future<void> _closeMic() async {
     final mic = _mic;
     _mic = null;
-    if (mic != null && !mic.isClosed) unawaited(mic.close());
-    final subscription = _micSubscription;
-    _micSubscription = null;
-    await subscription?.cancel();
+    await mic?.close();
     final recorder = _recorder;
     _recorder = null;
     if (recorder != null) {
@@ -540,7 +530,7 @@ class VoiceAgentController extends ChangeNotifier {
     _voice?.cancel();
     _resume?.complete();
     _resume = null;
-    await _stopMic();
+    _mic?.end();
     await _player?.stop();
   }
 
